@@ -1,0 +1,3 @@
+-- (aplicada como stopball_09_checklist_print_obrigatorio) checklist_completo exige pelo menos 1 print
+-- (checklist.fotos[item]) em cada item de marcar: montagem (5), escudos marcados e ajustes finais (2).
+-- Validações Sim/Não: print opcional. Checklists já concluídos não são reavaliados.

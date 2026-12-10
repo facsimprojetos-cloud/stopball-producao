@@ -378,3 +378,4 @@ html[data-tema="escuro"] .btn.perigo{border-color:#7f1d1d}
 .ckg-anexar{font:inherit;font-size:.75rem;font-weight:700;border:1px dashed var(--borda-input);background:var(--suave);color:var(--rotulo);padding:6px 10px;border-radius:8px;cursor:pointer;white-space:nowrap}
 .ckg-anexar:hover{border-color:var(--ckg-acc);color:var(--ckg-acc)}
 @media (max-width:700px){.ckg-item:not(.ckg-yn-item){flex-wrap:wrap}.ckg-fotos{max-width:none;width:100%;justify-content:flex-start;padding-left:40px}}
+.ckg-anexar.obrig{border-color:var(--ckg-acc);color:var(--ckg-acc);background:var(--ckg-warnbg)}

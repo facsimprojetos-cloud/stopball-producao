@@ -57,12 +57,15 @@ function normalizar(itens) {
   return r;
 }
 
-// quantos itens estão respondidos (o escudo conta um item por tipo marcado)
-function contar(r) {
+// itens de marcar exigem print (prova do processo); as validações Sim/Não não exigem
+export const exigePrint = (k) => S1.some(([x]) => x === k) || S3.some(([x]) => x === k) || k.startsWith('escudo_ok_');
+// quantos itens estão concluídos (o escudo conta um item por tipo marcado). Item de marcar só vale com print.
+function contar(r, fotos = {}) {
+  const feito = (k) => r[k] === true && (fotos[k] || []).length > 0;
   const tipos = r.escudo_tipos || [];
-  const s1 = S1.filter(([k]) => r[k] === true).length;
-  const s2 = tipos.filter(t => r['escudo_ok_' + t] === true).length;
-  const s3 = S3.filter(([k]) => r[k] === true).length;
+  const s1 = S1.filter(([k]) => feito(k)).length;
+  const s2 = tipos.filter(t => feito('escudo_ok_' + t)).length;
+  const s3 = S3.filter(([k]) => feito(k)).length;
   const s4 = S4.filter(([k]) => r[k] === 'SIM' || r[k] === 'NÃO').length;
   const tot = { s1: S1.length, s2: Math.max(1, tipos.length), s3: S3.length, s4: S4.length };
   return { s1, s2, s3, s4, total: s1 + s2 + s3 + s4, max: tot.s1 + tot.s2 + tot.s3 + tot.s4, tot };
@@ -75,7 +78,7 @@ export const ehGrid = (p) => p.setor === 'DESIGN-GRID';
 export function seloChecklist(p) {
   if (!ehGrid(p) && !p.checklist_concluido_em) return '';
   if (checklistOk(p)) return `<span class="chip ok" title="Concluído por ${h(p.checklist_concluido_por || '')} em ${h(dataHora(p.checklist_concluido_em))}">☑ Checklist ok</span>`;
-  const c = contar(normalizar(p.checklist?.itens || {}));
+  const c = contar(normalizar(p.checklist?.itens || {}), p.checklist?.fotos || {});
   return `<span class="chip alerta">☐ Checklist ${c.total ? `${c.total}/${c.max}` : 'pendente'}</span>`;
 }
 
@@ -92,8 +95,8 @@ export function abrirChecklist(p, depois) {
 
   const anexos = (k) => `<div class="ckg-fotos" data-fotos="${k}">${(fotos[k] || []).map((c, i) =>
       `<span class="ckg-thumb" data-i="${i}" title="Abrir">${urls[c] ? `<img src="${urls[c]}" alt="">` : '🖼️'}${pode ? '<button type="button" class="x" title="Remover">×</button>' : ''}</span>`).join('')}
-    ${pode ? `<button type="button" class="ckg-anexar" title="Anexar print (ou clique no item e cole com Ctrl+V)">📎 ${fotos[k]?.length ? '+' : 'Anexar print'}</button>` : ''}</div>`;
-  const ck = (k, t, d) => `<div class="ckg-item ${r[k] === true ? 'done' : ''}" data-k="${k}" data-item="${k}">
+    ${pode ? `<button type="button" class="ckg-anexar ${exigePrint(k) && !fotos[k]?.length ? 'obrig' : ''}" title="Anexar print (ou clique no item e cole com Ctrl+V)">📎 ${fotos[k]?.length ? '+' : exigePrint(k) ? 'Anexar print *' : 'Anexar print'}</button>` : ''}</div>`;
+  const ck = (k, t, d) => `<div class="ckg-item ${r[k] === true && (fotos[k] || []).length ? 'done' : ''}" data-k="${k}" data-item="${k}">
       <button type="button" class="ckg-chk" ${pode ? '' : 'disabled'} aria-label="Marcar"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>
       <div class="ckg-txt"><b>${h(t)}</b>${d ? `<span>${h(d)}</span>` : ''}</div>${anexos(k)}</div>`;
   const sn = (k, t, d) => `<div class="ckg-item ckg-yn-item" data-yn="${k}" data-item="${k}">
@@ -115,7 +118,7 @@ export function abrirChecklist(p, depois) {
         <div><small>Designer</small><b>${h(designer || '—')}</b></div>
       </div>
       <div class="ckg-prog"><div class="ckg-bar"><i id="ckg-bar"></i></div><span id="ckg-ptxt"></span></div>
-      ${pode ? '<div class="ckg-dica">📎 Para anexar o print de um item: clique no item e cole com <b>Ctrl+V</b>, ou use o botão <b>Anexar print</b>.</div>' : ''}
+      ${pode ? '<div class="ckg-dica">📎 <b>Cada item de marcar precisa de um print</b> do processo feito — ao anexar, o item é marcado. Clique no item e cole com <b>Ctrl+V</b>, ou use o botão <b>Anexar print</b>. Nas validações Sim/Não o print é opcional.</div>' : ''}
       ${secao(1, 'Montagem do Grid', 's1', S1.map(([k, t, d]) => ck(k, t, d)).join(''))}
       ${secao(2, 'Tipo de Escudo', 's2', `
         <div class="ckg-escudos">${Object.entries(ESCUDOS).map(([k, [ic, nome]]) =>
@@ -153,7 +156,7 @@ export function abrirChecklist(p, depois) {
     Object.keys(fotos).forEach(redesenharFotos);
   }
   function atualizar() {
-    const c = contar(r);
+    const c = contar(r, fotos);
     el.querySelector('#ckg-bar').style.width = `${c.total / c.max * 100}%`;
     el.querySelector('#ckg-ptxt').textContent = `${c.total} de ${c.max} itens concluídos`;
     el.querySelectorAll('[data-count]').forEach(x => { x.textContent = `${c[x.dataset.count]}/${c.tot[x.dataset.count]}`; });
@@ -183,6 +186,7 @@ export function abrirChecklist(p, depois) {
       (fotos[k] ||= []).push(caminho);
       urls[caminho] = URL.createObjectURL(f);
     }
+    if (exigePrint(k) && fotos[k]?.length) { r[k] = true; el.querySelector(`[data-item="${CSS.escape(k)}"]`)?.classList.add('done'); }
     alterado = true; redesenharFotos(k); atualizar();
     toast('Print anexado. Lembre de salvar o checklist.', 'ok');
   }
@@ -207,7 +211,11 @@ export function abrirChecklist(p, depois) {
     const thumb = e.target.closest('.ckg-thumb');
     if (thumb) {
       const k = thumb.closest('[data-fotos]').dataset.fotos; const i = Number(thumb.dataset.i);
-      if (e.target.closest('.x')) { fotos[k].splice(i, 1); if (!fotos[k].length) delete fotos[k]; alterado = true; redesenharFotos(k); return atualizar(); }
+      if (e.target.closest('.x')) {
+        fotos[k].splice(i, 1);
+        if (!fotos[k].length) { delete fotos[k]; if (exigePrint(k)) { r[k] = false; thumb.closest('.ckg-item')?.classList.remove('done'); } }
+        alterado = true; redesenharFotos(k); return atualizar();
+      }
       const c = fotos[k][i]; if (urls[c]) window.open(urls[c], '_blank'); return;
     }
     const item = e.target.closest('[data-item]');
@@ -217,7 +225,12 @@ export function abrirChecklist(p, depois) {
     const chk = e.target.closest('.ckg-chk');
     if (chk) {
       const it = chk.closest('.ckg-item'); const k = it.dataset.k;
-      r[k] = r[k] === true ? false : true; it.classList.toggle('done', r[k]); alterado = true; return atualizar();
+      const marcado = r[k] === true && (fotos[k] || []).length > 0;
+      if (!marcado && exigePrint(k) && !(fotos[k] || []).length) {
+        marcarAtivo(k); toast('Anexe o print deste item — ao anexar, ele é marcado.', 'erro');
+        el.querySelector('#ckg-arq').click(); return;
+      }
+      r[k] = !marcado; it.classList.toggle('done', r[k]); alterado = true; return atualizar();
     }
     const esc = e.target.closest('.ckg-esc');
     if (esc) {
