@@ -1,0 +1,3 @@
+-- Checklist v3 (aplicada como stopball_08_checklist_v3): vários tipos de escudo
+-- (itens.escudo_tipos + escudo_ok_<tipo>) e prints por item em checklist.fotos (Storage: stopball/checklist/<pedido>/<item>/...).
+-- checklist_completo aceita o formato novo e o antigo (escudo_tipo/escudo_ok).
