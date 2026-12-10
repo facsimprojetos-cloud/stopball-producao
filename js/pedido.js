@@ -15,6 +15,26 @@ export const CAMPOS_LISTA = [
 export const podeMover = (p) => tem('admin') || (p.areas || []).some(a => ctx.perfis.includes(a));
 export const podeEditar = () => tem('pedidos');
 
+// escudo especial = qualquer escudo que não seja só SUBLIMADO (precisa ser enviado antes da CALANDRA)
+export const escudosEspeciais = (p) => (p.escudos || []).filter(e => e.trim() && e.trim().toUpperCase() !== 'SUBLIMADO');
+export const ehEscudoEspecial = (p) => p.escudo_especial ?? escudosEspeciais(p).length > 0;
+export function seloEscudo(p) {
+  if (!ehEscudoEspecial(p)) return '';
+  const tipos = h(escudosEspeciais(p).join(' + '));
+  return p.escudo_enviado_em
+    ? `<span class="chip escudo ok" title="Escudo enviado por ${h(p.escudo_enviado_por || '')} em ${h(dataHora(p.escudo_enviado_em))}">🛡 ${tipos} · enviado</span>`
+    : `<span class="chip escudo" title="Escudo especial: marque como enviado antes da CALANDRA">🛡 ${tipos}</span>`;
+}
+// mesma chave do banco (stopball.chave): maiúsculas, sem acento, espaços simples
+export const chaveOrdem = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase().replace(/\s+/g, ' ');
+export async function marcarEscudo(p, enviado, depois) {
+  const { data, error } = await db.rpc('marcar_escudo_enviado', { p_pedido: p.id, p_enviado: enviado });
+  if (error) return toast(msgErro(error), 'erro');
+  Object.assign(p, { escudo_enviado_em: data.escudo_enviado_em, escudo_enviado_por: data.escudo_enviado_por });
+  toast(enviado ? 'Escudo marcado como enviado.' : 'Marcação de escudo enviado removida.', 'ok');
+  depois && depois(p);
+}
+
 export function chipPrazo(p) {
   if (!p.previsao_setor) return '';
   const t = { 'ATRASADO': 'erro', 'VENCE HOJE': 'alerta', 'NO PRAZO': 'ok' }[p.prazo_status] || '';
@@ -159,7 +179,7 @@ export async function abrirPedido(id, depois) {
   const m = modal({
     titulo: `OP ${numOP(p)} · ${p.ordem}${p.lote ? ' · lote ' + p.lote : ''}`, largo: true,
     corpo: `
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${chip(p.setor, 'acento')} ${chipSituacao(p)} ${chipPrazo(p)}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${chip(p.setor, 'acento')} ${chipSituacao(p)} ${chipPrazo(p)} ${seloEscudo(p)}
         ${p.dividido ? chip('Dividido (DIV2)', 'info') : ''} ${p.outros_da_ordem ? chip(`+${p.outros_da_ordem} pedido(s) da mesma ordem em aberto`, 'alerta') : ''}</div>
       <div class="grade g3">
         ${linha('Artigo', h(p.artigo || ''))}${linha('Quantidade', num(p.qtd))}${linha('Vendedor', h(p.vendedor || ''))}
@@ -168,6 +188,17 @@ export async function abrirPedido(id, depois) {
         ${linha('Início no setor', p.inicio_setor ? dataHora(p.inicio_setor) + ' · ' + h(p.operador || '') : '')}
       </div>
       ${p.descricao ? `<div class="card" style="margin-top:12px;white-space:pre-wrap">${h(p.descricao)}</div>` : ''}
+      <div class="nota-ordem" style="margin-top:12px">
+        <div class="nota-cab"><b>📝 Descrição secundária</b> <span class="muted peq">— vale para todos os lotes de <b>${h(p.ordem)}</b>${p.outros_da_ordem ? ` (${p.outros_da_ordem} outro(s) em aberto)` : ''}</span></div>
+        <textarea id="nota-ordem" rows="3" placeholder="Ex.: cliente sempre pede escudo no lado esquerdo; conferir lista de nomes com o vendedor…">${h(p.nota_ordem || '')}</textarea>
+        <div style="display:flex;justify-content:flex-end;margin-top:6px"><button class="btn peq" data-a="nota">Salvar descrição secundária</button></div>
+      </div>
+      ${ehEscudoEspecial(p) ? `<div class="escudo-box ${p.escudo_enviado_em ? 'ok' : ''}">
+        <div><b>🛡 Escudo especial: ${h(escudosEspeciais(p).join(' + '))}</b><br><span class="peq">${p.escudo_enviado_em
+          ? `Enviado por ${h(p.escudo_enviado_por || '')} em ${dataHora(p.escudo_enviado_em)}.`
+          : 'Ainda não enviado. O pedido só vai para a CALANDRA depois de marcar o escudo como enviado.'}</span></div>
+        <button class="btn peq ${p.escudo_enviado_em ? '' : 'pri'}" data-a="escudo">${p.escudo_enviado_em ? 'Desfazer' : '✔ Marcar escudo como enviado'}</button>
+      </div>` : ''}
       <div class="grade g3" style="margin-top:10px">${espec}</div>
       <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
         ${p.arquivo ? '<button class="btn peq" data-a="arquivo">📄 Abrir PDF do pedido</button>' : '<span class="muted peq">Sem PDF anexado.</span>'}
@@ -199,6 +230,12 @@ export async function abrirPedido(id, depois) {
   m.el.querySelector('[data-a=foto]')?.addEventListener('click', () => abrirArquivo(p.foto));
   m.el.querySelector('[data-a=repos]').onclick = () => novaReposicao(p, atualizar);
   m.el.querySelector('[data-a=checklist]')?.addEventListener('click', () => abrirChecklist(p, atualizar));
+  m.el.querySelector('[data-a=escudo]')?.addEventListener('click', () => marcarEscudo(p, !p.escudo_enviado_em, atualizar));
+  m.el.querySelector('[data-a=nota]').onclick = async () => {
+    const { error } = await db.rpc('salvar_nota_ordem', { p_ordem: p.ordem, p_texto: m.el.querySelector('#nota-ordem').value });
+    if (error) return toast(msgErro(error), 'erro');
+    toast('Descrição secundária salva para todos os lotes deste pedido.', 'ok'); depois && depois();
+  };
   m.el.querySelectorAll('[data-real]').forEach(b => b.onclick = async () => {
     const { error } = await db.rpc('realizar_reposicao', { p_id: b.dataset.real });
     if (error) return toast(msgErro(error), 'erro');
@@ -305,16 +342,28 @@ export async function formPedido(p, depois) {
         <label class="campo">Quantidade<input name="qtd" type="number" min="0" step="1" required value="${h(p?.qtd ?? '')}" ${so_design ? 'disabled' : ''}></label>
         <label class="campo">Data do pedido<input name="data_pedido" type="date" required value="${h(p?.data_pedido || hojeISO())}" ${so_design ? 'disabled' : ''}></label>
         <label class="campo">Data de entrega<input name="data_entrega" type="date" required value="${h(p?.data_entrega || '')}" ${so_design ? 'disabled' : ''}></label>
-        ${novo ? `<label class="campo">Setor inicial<select name="setor_id">${opcoes(ativos(c.setores), triagem?.id, 'nome')}</select></label>` : ''}
+
       </div>
       <div class="grade g3">${CAMPOS_LISTA.map(([k, r]) => campoTags(k, r, p?.[k], c.listas[k])).join('')}</div>
       <label class="campo">Descrição<textarea name="descricao" rows="4">${h(p?.descricao || '')}</textarea></label>
+      <label class="campo">Descrição secundária <span class="muted peq">(vale para todos os lotes deste pedido; preenche sozinha quando a ordem já tem uma)</span>
+        <textarea name="nota" rows="2" data-orig="${h(p?.nota_ordem || '')}">${h(p?.nota_ordem || '')}</textarea></label>
+      ${novo ? '<p class="muted peq" style="margin:0">O pedido entra na <b>TRIAGEM</b>.</p>' : ''}
       <div class="grade g2">
         <label class="campo">PDF do pedido ${p?.arquivo ? `<span class="muted peq">(atual: ${h(p.arquivo.split('/').pop())})</span>` : ''}<input name="arquivo" type="file" accept="application/pdf,image/*"></label>
         <label class="campo">Foto ${p?.foto ? `<span class="muted peq">(atual: ${h(p.foto.split('/').pop())})</span>` : ''}<input name="foto" type="file" accept="image/*"></label>
       </div>
     </form>`,
-    aoAbrir: (m) => ligarTags(m),
+    aoAbrir: (m) => {
+      ligarTags(m);
+      // ao digitar uma ordem que já existe, traz a descrição secundária dela
+      const f = m.querySelector('#fp'); let ultima = '';
+      f.ordem?.addEventListener('change', async () => {
+        const k = chaveOrdem(f.ordem.value); if (!k || k === ultima) return; ultima = k;
+        const { data } = await db.from('notas_ordem').select('texto').eq('chave', k).maybeSingle();
+        if (data?.texto && !f.nota.value.trim()) { f.nota.value = data.texto; f.nota.dataset.orig = data.texto; toast('Descrição secundária desta ordem preenchida automaticamente.', 'ok'); }
+      });
+    },
     botoes: [{ texto: 'Cancelar' }, { texto: novo ? 'Cadastrar pedido' : 'Salvar', classe: 'pri', acao: async (m) => {
       const f = m.querySelector('#fp'); if (!f.reportValidity()) return false;
       m.querySelectorAll('[data-tags] input').forEach(i => i.dispatchEvent(new Event('blur')));
@@ -334,12 +383,16 @@ export async function formPedido(p, depois) {
       } catch (e) { toast('Erro ao enviar arquivo: ' + msgErro(e), 'erro'); return false; }
       let res;
       if (novo) {
-        v.setor_id = Number(f.setor_id.value);
+        v.setor_id = triagem.id;
         res = await db.from('pedidos').insert(v).select('id').single();
       } else {
         res = await db.from('pedidos').update(v).eq('id', p.id).select('id').single();
       }
       if (res.error) { toast(msgErro(res.error), 'erro'); return false; }
+      if (f.nota.value.trim() !== (f.nota.dataset.orig || '').trim()) {
+        const { error } = await db.rpc('salvar_nota_ordem', { p_ordem: v.ordem || p.ordem, p_texto: f.nota.value });
+        if (error) toast('Pedido salvo, mas a descrição secundária não: ' + msgErro(error), 'erro');
+      }
       limparCache();
       toast(novo ? 'Pedido cadastrado.' : 'Pedido salvo.', 'ok');
       depois && depois(res.data.id);
@@ -371,7 +424,8 @@ export function htmlOPMini(p) {
       </div>
     </div>
     ${espec ? `<div class="opm-espec">${espec}</div>` : ''}
-    ${p.descricao ? `<div class="opm-desc">${h(p.descricao)}</div>` : ''}
+    ${p.descricao || p.nota_ordem ? `<div class="opm-desc">${h([p.descricao, p.nota_ordem && '📝 ' + p.nota_ordem].filter(Boolean).join('\n\n'))}</div>` : ''}
+    ${escudosEspeciais(p).length ? `<div class="opm-escudo">🛡 ESCUDO ${h(escudosEspeciais(p).join(' + '))}</div>` : ''}
     <footer class="opm-rod"><span>${h(p.cliente || '')}</span><span>${dataHora(new Date())}</span></footer>
   </section>`;
 }
@@ -398,6 +452,7 @@ export function htmlOP(p, compacta) {
     </div>
     ${espec ? `<div class="op-secao">Especificação</div><div class="op-espec">${espec}</div>` : ''}
     ${p.descricao ? `<div class="op-secao">Descrição</div><div class="op-desc">${h(p.descricao)}</div>` : ''}
+    ${p.nota_ordem ? `<div class="op-secao">Observação do pedido</div><div class="op-desc">${h(p.nota_ordem)}</div>` : ''}
     ${compacta ? '' : `<div class="op-secao">Acompanhamento</div>
     <div class="op-fluxo">${FLUXO_OP.map(f => `<div class="op-etapa"><small>${f}</small><span>Data ____/____</span><span>Visto ________</span></div>`).join('')}</div>
     <div class="op-secao">Observações da produção</div><div class="op-obs"></div>`}

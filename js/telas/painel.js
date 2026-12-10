@@ -2,14 +2,14 @@
 import { db, ctx } from '../estado.js';
 import { AREAS } from '../config.js';
 import { h, chip, ler, num, data, toast } from '../util.js';
-import { abrirPedido, iniciar, finalizar, podeMover, chipPrazo, chipSituacao, resumoEspec, formPedido, podeEditar, abrirChecklist, seloChecklist, imprimirOPs } from '../pedido.js';
+import { abrirPedido, iniciar, finalizar, podeMover, chipPrazo, chipSituacao, resumoEspec, formPedido, podeEditar, abrirChecklist, seloChecklist, imprimirOPs, seloEscudo, ehEscudoEspecial, marcarEscudo } from '../pedido.js';
 
 const LIMITE_COLUNA = 150; // cartões por coluna no Kanban (os mais urgentes primeiro)
 const pref = {
   get(k, p) { try { return localStorage.getItem('stopball.' + k) ?? p; } catch (_) { return p; } },
   set(k, v) { try { localStorage.setItem('stopball.' + k, v); } catch (_) { /* sem armazenamento */ } },
 };
-const estado = { area: null, setor: null, busca: '', vista: pref.get('vista', 'kanban') };
+const estado = { area: null, setor: null, busca: '', vista: pref.get('vista', 'kanban'), destaque: null };
 
 const filtrar = (lista) => {
   const q = estado.busca.trim().toLowerCase();
@@ -40,13 +40,20 @@ export async function render(el) {
       <label class="campo">Buscar${kanban ? ' na área' : ' no setor'}<input id="busca" placeholder="ordem, cliente, artigo, facção…" value="${h(estado.busca)}"></label>
       <div id="acoes-lote" style="display:flex;gap:8px"></div>
     </div>
+    <div id="busca-global"></div>
     <div id="lista"><div class="vazio"><div class="spinner" style="margin:auto"></div></div></div>`;
 
   el.querySelector('#novo')?.addEventListener('click', () => formPedido(null, () => render(el)));
   el.querySelectorAll('.vista-bts button').forEach(b => b.onclick = () => { estado.vista = b.dataset.v; pref.set('vista', b.dataset.v); render(el); });
-  el.querySelectorAll('#areas button').forEach(b => b.onclick = () => { estado.area = b.dataset.a; estado.setor = null; render(el); });
+  el.querySelectorAll('#areas button').forEach(b => b.onclick = () => { estado.area = b.dataset.a; estado.setor = null; estado.destaque = null; render(el); });
   el.querySelectorAll('.setor-bt').forEach(b => b.onclick = () => { estado.setor = Number(b.dataset.s); render(el); });
   const recarregar = () => render(el);
+  const porSetor = Object.fromEntries(resumo.map(s => [s.setor_id, s]));
+  // busca em todos os setores: mostra onde cada pedido está
+  let tg;
+  const buscarGlobal = () => { clearTimeout(tg); tg = setTimeout(() => buscaGlobal(el, porSetor, recarregar), 300); };
+  el.querySelector('#busca').addEventListener('input', buscarGlobal);
+  if (estado.busca.trim().length >= 2) buscaGlobal(el, porSetor, recarregar);
 
   if (kanban) return renderKanban(el, doArea, recarregar);
 
@@ -65,7 +72,7 @@ export async function render(el) {
     box.innerHTML = Object.entries(grupos).sort((a, b) => a[0].localeCompare(b[0])).map(([v, ps]) => `
       <h3 class="grupo-vend">Vendedor: ${h(v)} <span class="muted peq">· ${ps.length} pedido(s) · ${num(ps.reduce((s, p) => s + (p.qtd || 0), 0))} peças</span></h3>
       <div class="lista-cards">${ps.map(p => `
-        <div class="item pedido-card ${p.prazo_status === 'ATRASADO' ? 'atrasado' : ''}" data-id="${p.id}">
+        <div class="item pedido-card ${p.prazo_status === 'ATRASADO' ? 'atrasado' : ''} ${ehEscudoEspecial(p) ? 'especial' : ''}" data-id="${p.id}">
           <div class="linha1">
             <label class="sel" onclick="event.stopPropagation()">${podeMover(p) ? `<input type="checkbox" data-sel="${p.id}">` : ''}</label>
             <div style="flex:1;min-width:0"><div class="tit">${h(p.ordem)}${p.lote ? ` <span class="muted">· ${h(p.lote)}</span>` : ''}</div>
@@ -74,7 +81,7 @@ export async function render(el) {
           </div>
           <div class="det">${h(resumoEspec(p))}</div>
           ${p.faccao ? `<div class="det">Facção: <b>${h(p.faccao)}</b>${p.dividido ? ' (DIV2)' : ''}</div>` : ''}
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${chipSituacao(p)} ${chipPrazo(p)} ${seloChecklist(p)} ${p.reposicoes_pendentes ? chip(p.reposicoes_pendentes + ' reposição', 'alerta') : ''}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${chipSituacao(p)} ${chipPrazo(p)} ${seloEscudo(p)} ${seloChecklist(p)} ${p.reposicoes_pendentes ? chip(p.reposicoes_pendentes + ' reposição', 'alerta') : ''}</div>
           ${p.setor === 'DESIGN-GRID' || podeMover(p) ? `<div class="acoes-card">${p.setor === 'DESIGN-GRID' ? `<button class="btn peq ck-bt ${p.checklist_concluido_em ? 'ok' : ''}" data-ck="${p.id}">${p.checklist_concluido_em ? '☑' : '☐'} Checklist</button>` : ''}${!podeMover(p) ? '' : p.inicio_setor
             ? `<button class="btn peq pri" data-fin="${p.id}">✔ Finalizar</button>`
             : `<button class="btn peq pri" data-ini="${p.id}">▶ Iniciar</button>`}</div>` : ''}
@@ -112,11 +119,12 @@ async function renderKanban(el, setores, recarregar) {
 
   function cartao(p) {
     const mover = podeMover(p);
-    return `<div class="kcard ${p.inicio_setor ? 'andamento' : ''} ${p.prazo_status === 'ATRASADO' ? 'atrasado' : ''}" data-id="${p.id}" ${mover && p.inicio_setor ? 'draggable="true"' : ''}>
+    return `<div class="kcard ${p.inicio_setor ? 'andamento' : ''} ${p.prazo_status === 'ATRASADO' ? 'atrasado' : ''} ${ehEscudoEspecial(p) ? 'especial' : ''}" data-id="${p.id}" ${mover && p.inicio_setor ? 'draggable="true"' : ''}>
       <div class="kop">OP ${String(p.numero).padStart(5, '0')}</div>
       <div class="tit">${h(p.ordem)}${p.lote ? ` <span class="muted">· ${h(p.lote)}</span>` : ''} ${p.outros_da_ordem ? '<span title="Há outros pedidos desta ordem em aberto">⚠️</span>' : ''}</div>
       <div class="det">${h(p.artigo || '')} · <b>${num(p.qtd)}</b> pç · entrega ${data(p.data_entrega)}</div>
       <div class="det">${h(p.vendedor || 'Sem vendedor')}${p.faccao ? ' · ' + h(p.faccao) : ''}${p.dividido ? ' (DIV2)' : ''}</div>
+      ${ehEscudoEspecial(p) ? `<div class="rod">${seloEscudo(p)}${p.escudo_enviado_em ? '' : `<button class="btn peq esc-bt" data-esc="${p.id}" title="Marcar o escudo como enviado">✔ Enviado</button>`}</div>` : ''}
       <div class="rod">${p.inicio_setor ? chip('▶ ' + (p.operador || 'em andamento'), 'info') : ''} ${chipPrazo(p)}
         ${p.reposicoes_pendentes ? chip('♻ ' + p.reposicoes_pendentes, 'alerta') : ''}
         ${p.setor === 'DESIGN-GRID' ? `<button class="btn peq ck-bt ${p.checklist_concluido_em ? 'ok' : ''}" data-ck="${p.id}" title="Abrir checklist do grid">${p.checklist_concluido_em ? '☑' : '☐'} Checklist</button>` : ''}
@@ -127,7 +135,7 @@ async function renderKanban(el, setores, recarregar) {
   function desenhar() {
     box.innerHTML = `<div class="kanban">${setores.map((s, i) => {
       const ps = filtrar(listas[i]);
-      return `<div class="kcol" data-setor="${s.setor_id}">
+      return `<div class="kcol ${estado.destaque === s.setor_id ? 'destaque' : ''}" data-setor="${s.setor_id}">
         <div class="kcol-cab"><span class="n">${h(s.setor)}</span><span class="q">${num(s.total)}</span>
           <div class="mini">${s.em_andamento ? chip(s.em_andamento + ' em andamento', 'info') : ''}${s.atrasados ? chip(s.atrasados + ' atrasados', 'erro') : ''}${s.vence_hoje ? chip(s.vence_hoje + ' hoje', 'alerta') : ''}</div></div>
         <div class="kcol-corpo">${ps.map(cartao).join('') || '<div class="kcol-mais">Vazio</div>'}
@@ -139,6 +147,8 @@ async function renderKanban(el, setores, recarregar) {
     box.querySelectorAll('[data-ini]').forEach(b => b.onclick = () => iniciar(achar(b.dataset.ini), recarregar));
     box.querySelectorAll('[data-fin]').forEach(b => b.onclick = () => finalizar(achar(b.dataset.fin), recarregar));
     box.querySelectorAll('[data-ck]').forEach(b => b.onclick = (e) => { e.stopPropagation(); abrirChecklist(achar(b.dataset.ck), () => desenhar()); });
+    box.querySelectorAll('[data-esc]').forEach(b => b.onclick = (e) => { e.stopPropagation(); marcarEscudo(achar(b.dataset.esc), true, () => desenhar()); });
+    box.querySelector('.kcol.destaque')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
 
     // arrastar: só pedidos em andamento (o fim do setor gera o apontamento)
     let arrastando = null;
@@ -159,4 +169,36 @@ async function renderKanban(el, setores, recarregar) {
   }
   let t; el.querySelector('#busca').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { estado.busca = e.target.value; desenhar(); }, 250); };
   desenhar();
+}
+
+// ---------- Busca em todos os setores ----------
+async function buscaGlobal(el, porSetor, recarregar) {
+  const box = el.querySelector('#busca-global'); if (!box) return;
+  const t = estado.busca.trim().replace(/[,()%]/g, ' ');
+  if (t.length < 2) { box.innerHTML = ''; return; }
+  const n = /^\s*(op\s*)?\d+\s*$/i.test(t) ? Number(t.replace(/\D/g, '')) : null;
+  const { data: res, error } = await db.from('v_pedidos').select('id,numero,ordem,lote,artigo,qtd,setor,setor_id,inicio_setor,prazo_status,previsao_setor,vendedor')
+    .or(`ordem.ilike.%${t}%,cliente.ilike.%${t}%,lote.ilike.%${t}%,artigo.ilike.%${t}%${n ? `,numero.eq.${n}` : ''}`)
+    .order('data_entrega', { ascending: true, nullsFirst: false }).limit(60);
+  if (error || estado.busca.trim().replace(/[,()%]/g, ' ') !== t) return;
+  if (!res.length) { box.innerHTML = `<div class="busca-global"><b>Nenhum pedido encontrado</b> para “${h(t)}” em nenhum setor.</div>`; return; }
+  const setores = {};
+  res.forEach(p => (setores[p.setor_id] ||= { nome: p.setor, n: 0 }).n++);
+  box.innerHTML = `<div class="busca-global">
+    <div class="bg-cab"><b>“${h(t)}” em todos os setores</b> <span class="muted peq">${res.length}${res.length === 60 ? '+' : ''} resultado(s)</span>
+      <button class="btn peq" id="bg-fechar" title="Fechar">×</button></div>
+    <div class="bg-setores">${Object.entries(setores).map(([id, s]) => `<button class="chip acento bg-ir" data-ir="${id}" title="Ir para o setor">${h(s.nome)} · ${s.n}</button>`).join(' ')}</div>
+    <div class="tabela-wrap"><table class="clicavel"><thead><tr><th>OP</th><th>Ordem</th><th>Lote</th><th>Artigo</th><th>Qtd</th><th>Setor</th><th>Prazo</th></tr></thead><tbody>
+      ${res.map(p => `<tr data-id="${p.id}"><td class="muted">${String(p.numero).padStart(5, '0')}</td><td class="forte">${h(p.ordem)}</td><td>${h(p.lote || '')}</td><td>${h(p.artigo || '')}</td>
+        <td>${num(p.qtd)}</td><td><button class="chip acento bg-ir" data-ir="${p.setor_id}">${h(p.setor)}</button>${p.inicio_setor ? ' ' + chip('em andamento', 'info') : ''}</td>
+        <td>${p.prazo_status ? chip(p.prazo_status, { 'ATRASADO': 'erro', 'VENCE HOJE': 'alerta', 'NO PRAZO': 'ok' }[p.prazo_status]) : ''}</td></tr>`).join('')}</tbody></table></div>
+  </div>`;
+  box.querySelector('#bg-fechar').onclick = () => { box.innerHTML = ''; };
+  box.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = (e) => { if (!e.target.closest('.bg-ir')) abrirPedido(tr.dataset.id, recarregar); });
+  box.querySelectorAll('.bg-ir').forEach(b => b.onclick = (e) => {
+    e.stopPropagation();
+    const s = porSetor[b.dataset.ir]; if (!s) return;
+    estado.area = (s.areas || [])[0] || estado.area; estado.setor = s.setor_id; estado.destaque = s.setor_id;
+    recarregar();
+  });
 }
