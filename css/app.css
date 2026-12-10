@@ -313,8 +313,8 @@ html[data-tema="escuro"] .ckg-yn button.on.s{color:#fbbf24} html[data-tema="escu
 .ckg-obs{margin-top:8px;width:100%;border:1px solid var(--linha);border-radius:8px;padding:8px 10px;font:inherit;font-size:.85rem;resize:vertical;min-height:40px;background:var(--suave)}
 .ckg-rod{margin:16px 0 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .ckg-note{flex:1;font-size:.8rem;color:var(--sub);min-width:180px}
-.ckg-concluir{background:var(--ckg-acc);border-color:var(--ckg-acc);color:#fff;padding:9px 22px}
-.ckg-concluir:hover{background:#d95a12}
+.ckg-concluir{background:#c2410c;border-color:#c2410c;color:#fff;padding:9px 22px}
+.ckg-concluir:hover{background:#9a3412}
 @media (max-width:700px){.ckg-info{grid-template-columns:1fr 1fr}.ckg-escudos{grid-template-columns:repeat(3,minmax(0,1fr))}.ckg-item.ckg-yn-item{flex-wrap:wrap}}
 .ck-bt{border-color:var(--alerta);color:var(--alerta)}
 .ck-bt.ok{border-color:var(--ok);color:var(--ok)}
