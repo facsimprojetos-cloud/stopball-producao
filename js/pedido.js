@@ -369,18 +369,23 @@ export async function formPedido(p, depois) {
         m.querySelector('#dl-ordens').innerHTML = (data || []).map(o => `<option value="${h(o.ordem)}">${o.pedidos} pedido(s)</option>`).join('');
       });
       let ultima = '', loteAuto = '';
+      let auto = {}; // o que foi copiado automaticamente (se a pessoa não mexeu, some ao trocar de ordem)
+      const limparCopiado = () => {
+        ['artigo', 'vendedor_id', 'cliente', 'descricao'].forEach(c => { if (c in auto && f[c].value === auto[c]) f[c].value = ''; });
+        CAMPOS_LISTA.forEach(([c]) => { if (c in auto && lerTags(m, c).join('|') === auto[c]) definirTags(m, c, []); });
+        auto = {};
+      };
       const preencher = async () => {
         const k = chaveOrdem(f.ordem.value); if (!k || k === ultima) return; ultima = k;
         const { data: d, error } = await db.rpc('ultimo_lote', { p_ordem: f.ordem.value });
         if (error || !d) return;
+        limparCopiado();
         if (!f.lote.value.trim() || f.lote.value === loteAuto) { f.lote.value = d.proximo_lote; loteAuto = d.proximo_lote; }
         if (!d.existe) { aviso.hidden = false; aviso.innerHTML = `🆕 Ordem nova — começa no <b>lote ${h(d.proximo_lote)}</b>.`; return; }
         const u = d.ultimo;
-        if (u.artigo && !f.artigo.value.trim()) f.artigo.value = u.artigo;
-        if (u.vendedor_id && !f.vendedor_id.value) f.vendedor_id.value = String(u.vendedor_id);
-        if (u.cliente && !f.cliente.value.trim()) f.cliente.value = u.cliente;
-        if (u.descricao && !f.descricao.value.trim()) f.descricao.value = u.descricao;
-        CAMPOS_LISTA.forEach(([c]) => { if ((u[c] || []).length && !lerTags(m, c).length) definirTags(m, c, u[c]); });
+        const copiar = (c, v) => { if (v && !f[c].value.trim()) { f[c].value = v; auto[c] = f[c].value; } };
+        copiar('artigo', u.artigo); copiar('vendedor_id', u.vendedor_id ? String(u.vendedor_id) : ''); copiar('cliente', u.cliente); copiar('descricao', u.descricao);
+        CAMPOS_LISTA.forEach(([c]) => { if ((u[c] || []).length && !lerTags(m, c).length) { definirTags(m, c, u[c]); auto[c] = lerTags(m, c).join('|'); } });
         aviso.hidden = false;
         aviso.innerHTML = `📋 <b>${h(u.ordem)}</b> já tem ${d.total} pedido(s). Lote sugerido: <b>${h(d.proximo_lote)}</b>.
           Artigo, vendedor, cliente, especificação e descrição foram <b>copiados do lote ${h(u.lote || '—')}</b> (OP ${String(u.numero).padStart(5, '0')}) — confira e altere só o que mudou.`;
