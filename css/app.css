@@ -399,3 +399,4 @@ html[data-tema="escuro"]{--escudo:#c4a7f5;--escudo-bg:#2a1f45}
 .busca-global .tabela-wrap{max-height:260px;overflow:auto}
 .kcol.destaque{outline:3px solid var(--acento);outline-offset:-1px}
 .opm-escudo{font-size:7pt;font-weight:900;letter-spacing:.06em;background:#ede4ff;color:#5b21b6;border-radius:1.6mm;padding:1mm 2mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.aviso-lote{background:var(--info-bg);color:var(--texto);border:1px solid var(--info);border-radius:10px;padding:10px 12px;font-size:.85rem}

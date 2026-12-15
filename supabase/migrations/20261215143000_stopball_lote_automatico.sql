@@ -1,0 +1,4 @@
+-- (aplicada como stopball_11_lote_automatico)
+-- stopball.ultimo_lote(ordem): próximo lote (maior lote da ordem + 1; ordem nova = 1) e dados do último pedido principal
+-- da ordem (artigo, vendedor, cliente, especificação, descrição) para pré-preencher o formulário de novo pedido.
+-- stopball.ordens_cadastradas(): lista de ordens (mais recentes primeiro) para o campo Ordem.

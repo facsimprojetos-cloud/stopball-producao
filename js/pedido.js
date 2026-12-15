@@ -189,7 +189,7 @@ export async function abrirPedido(id, depois) {
       </div>
       ${p.descricao ? `<div class="card" style="margin-top:12px;white-space:pre-wrap">${h(p.descricao)}</div>` : ''}
       <div class="nota-ordem" style="margin-top:12px">
-        <div class="nota-cab"><b>📝 Descrição secundária</b> <span class="muted peq">— vale para todos os lotes de <b>${h(p.ordem)}</b>${p.outros_da_ordem ? ` (${p.outros_da_ordem} outro(s) em aberto)` : ''}</span></div>
+        <div class="nota-cab"><b>📝 Observação fixa da ordem</b> <span class="muted peq">— opcional, aparece em todos os lotes de <b>${h(p.ordem)}</b>${p.outros_da_ordem ? ` (${p.outros_da_ordem} outro(s) em aberto)` : ''}</span></div>
         <textarea id="nota-ordem" rows="3" placeholder="Ex.: cliente sempre pede escudo no lado esquerdo; conferir lista de nomes com o vendedor…">${h(p.nota_ordem || '')}</textarea>
         <div style="display:flex;justify-content:flex-end;margin-top:6px"><button class="btn peq" data-a="nota">Salvar descrição secundária</button></div>
       </div>
@@ -322,6 +322,12 @@ function ligarTags(raiz) {
     box.addEventListener('click', e => { if (e.target.matches('.tag button')) e.target.parentElement.remove(); });
   });
 }
+function definirTags(raiz, nome, valores) {
+  const box = raiz.querySelector(`[data-tags="${nome}"] .tags-box`); if (!box) return;
+  box.querySelectorAll('.tag').forEach(t => t.remove());
+  const inp = box.querySelector('input');
+  (valores || []).forEach(v => { const s = document.createElement('span'); s.className = 'tag'; s.innerHTML = `${h(v)}<button type="button" aria-label="Remover">×</button>`; inp.before(s); });
+}
 const lerTags = (raiz, nome) => [...raiz.querySelectorAll(`[data-tags="${nome}"] .tag`)].map(t => t.firstChild.textContent);
 
 export async function formPedido(p, depois) {
@@ -332,8 +338,10 @@ export async function formPedido(p, depois) {
   modal({
     titulo: novo ? 'Novo pedido' : `Editar · ${p.ordem}`, largo: true,
     corpo: `<form id="fp" class="grade">
+      ${novo ? '<div id="aviso-lote" class="aviso-lote" hidden></div>' : ''}
       <div class="grade g3">
-        <label class="campo">Ordem (nome do pedido)<input name="ordem" required value="${h(p?.ordem || '')}" ${so_design ? 'disabled' : ''}></label>
+        <label class="campo">Ordem (nome do pedido)<input name="ordem" required value="${h(p?.ordem || '')}" ${so_design ? 'disabled' : ''} ${novo ? 'list="dl-ordens" autocomplete="off" placeholder="Digite ou escolha uma ordem…"' : ''}>
+          ${novo ? '<datalist id="dl-ordens"></datalist>' : ''}</label>
         <label class="campo">Lote do cliente<input name="lote" value="${h(p?.lote || '')}" ${so_design ? 'disabled' : ''}></label>
         <label class="campo">Artigo<input name="artigo" list="dl-artigo" value="${h(p?.artigo || '')}" ${so_design ? 'disabled' : ''}>
           <datalist id="dl-artigo">${(c.listas.artigo || []).map(s => `<option value="${h(s)}">`).join('')}</datalist></label>
@@ -346,8 +354,6 @@ export async function formPedido(p, depois) {
       </div>
       <div class="grade g3">${CAMPOS_LISTA.map(([k, r]) => campoTags(k, r, p?.[k], c.listas[k])).join('')}</div>
       <label class="campo">Descrição<textarea name="descricao" rows="4">${h(p?.descricao || '')}</textarea></label>
-      <label class="campo">Descrição secundária <span class="muted peq">(vale para todos os lotes deste pedido; preenche sozinha quando a ordem já tem uma)</span>
-        <textarea name="nota" rows="2" data-orig="${h(p?.nota_ordem || '')}">${h(p?.nota_ordem || '')}</textarea></label>
       ${novo ? '<p class="muted peq" style="margin:0">O pedido entra na <b>TRIAGEM</b>.</p>' : ''}
       <div class="grade g2">
         <label class="campo">PDF do pedido ${p?.arquivo ? `<span class="muted peq">(atual: ${h(p.arquivo.split('/').pop())})</span>` : ''}<input name="arquivo" type="file" accept="application/pdf,image/*"></label>
@@ -356,13 +362,31 @@ export async function formPedido(p, depois) {
     </form>`,
     aoAbrir: (m) => {
       ligarTags(m);
-      // ao digitar uma ordem que já existe, traz a descrição secundária dela
-      const f = m.querySelector('#fp'); let ultima = '';
-      f.ordem?.addEventListener('change', async () => {
-        const k = chaveOrdem(f.ordem.value); if (!k || k === ultima) return; ultima = k;
-        const { data } = await db.from('notas_ordem').select('texto').eq('chave', k).maybeSingle();
-        if (data?.texto && !f.nota.value.trim()) { f.nota.value = data.texto; f.nota.dataset.orig = data.texto; toast('Descrição secundária desta ordem preenchida automaticamente.', 'ok'); }
+      if (!novo) return;
+      // ordem que já existe: próximo lote automático e tudo copiado do último lote (a pessoa só altera o que mudou)
+      const f = m.querySelector('#fp'); const aviso = m.querySelector('#aviso-lote');
+      db.rpc('ordens_cadastradas').then(({ data }) => {
+        m.querySelector('#dl-ordens').innerHTML = (data || []).map(o => `<option value="${h(o.ordem)}">${o.pedidos} pedido(s)</option>`).join('');
       });
+      let ultima = '', loteAuto = '';
+      const preencher = async () => {
+        const k = chaveOrdem(f.ordem.value); if (!k || k === ultima) return; ultima = k;
+        const { data: d, error } = await db.rpc('ultimo_lote', { p_ordem: f.ordem.value });
+        if (error || !d) return;
+        if (!f.lote.value.trim() || f.lote.value === loteAuto) { f.lote.value = d.proximo_lote; loteAuto = d.proximo_lote; }
+        if (!d.existe) { aviso.hidden = false; aviso.innerHTML = `🆕 Ordem nova — começa no <b>lote ${h(d.proximo_lote)}</b>.`; return; }
+        const u = d.ultimo;
+        if (u.artigo && !f.artigo.value.trim()) f.artigo.value = u.artigo;
+        if (u.vendedor_id && !f.vendedor_id.value) f.vendedor_id.value = String(u.vendedor_id);
+        if (u.cliente && !f.cliente.value.trim()) f.cliente.value = u.cliente;
+        if (u.descricao && !f.descricao.value.trim()) f.descricao.value = u.descricao;
+        CAMPOS_LISTA.forEach(([c]) => { if ((u[c] || []).length && !lerTags(m, c).length) definirTags(m, c, u[c]); });
+        aviso.hidden = false;
+        aviso.innerHTML = `📋 <b>${h(u.ordem)}</b> já tem ${d.total} pedido(s). Lote sugerido: <b>${h(d.proximo_lote)}</b>.
+          Artigo, vendedor, cliente, especificação e descrição foram <b>copiados do lote ${h(u.lote || '—')}</b> (OP ${String(u.numero).padStart(5, '0')}) — confira e altere só o que mudou.`;
+      };
+      f.ordem.addEventListener('change', preencher);
+      f.ordem.addEventListener('blur', preencher);
     },
     botoes: [{ texto: 'Cancelar' }, { texto: novo ? 'Cadastrar pedido' : 'Salvar', classe: 'pri', acao: async (m) => {
       const f = m.querySelector('#fp'); if (!f.reportValidity()) return false;
@@ -389,10 +413,6 @@ export async function formPedido(p, depois) {
         res = await db.from('pedidos').update(v).eq('id', p.id).select('id').single();
       }
       if (res.error) { toast(msgErro(res.error), 'erro'); return false; }
-      if (f.nota.value.trim() !== (f.nota.dataset.orig || '').trim()) {
-        const { error } = await db.rpc('salvar_nota_ordem', { p_ordem: v.ordem || p.ordem, p_texto: f.nota.value });
-        if (error) toast('Pedido salvo, mas a descrição secundária não: ' + msgErro(error), 'erro');
-      }
       limparCache();
       toast(novo ? 'Pedido cadastrado.' : 'Pedido salvo.', 'ok');
       depois && depois(res.data.id);
