@@ -2,7 +2,7 @@
 import { db, ctx } from '../estado.js';
 import { AREAS } from '../config.js';
 import { h, chip, ler, num, data, toast } from '../util.js';
-import { abrirPedido, iniciar, finalizar, podeMover, chipPrazo, chipSituacao, resumoEspec, formPedido, podeEditar, abrirChecklist, seloChecklist, imprimirOPs, seloEscudo, ehEscudoEspecial, marcarEscudo } from '../pedido.js';
+import { abrirPedido, iniciar, finalizar, podeMover, chipPrazo, chipSituacao, resumoEspec, formPedido, podeEditar, abrirChecklist, seloChecklist, imprimirOPs, seloEscudo, ehEscudoEspecial, marcarEscudo, seloReposicao, voltouDaReposicao } from '../pedido.js';
 
 const LIMITE_COLUNA = 150; // cartões por coluna no Kanban (os mais urgentes primeiro)
 const pref = {
@@ -72,7 +72,7 @@ export async function render(el) {
     box.innerHTML = Object.entries(grupos).sort((a, b) => a[0].localeCompare(b[0])).map(([v, ps]) => `
       <h3 class="grupo-vend">Vendedor: ${h(v)} <span class="muted peq">· ${ps.length} pedido(s) · ${num(ps.reduce((s, p) => s + (p.qtd || 0), 0))} peças</span></h3>
       <div class="lista-cards">${ps.map(p => `
-        <div class="item pedido-card ${p.prazo_status === 'ATRASADO' ? 'atrasado' : ''} ${ehEscudoEspecial(p) ? 'especial' : ''}" data-id="${p.id}">
+        <div class="item pedido-card ${p.prazo_status === 'ATRASADO' ? 'atrasado' : ''} ${ehEscudoEspecial(p) ? 'especial' : ''} ${voltouDaReposicao(p) ? 'rep-volta' : ''}" data-id="${p.id}">
           <div class="linha1">
             <label class="sel" onclick="event.stopPropagation()">${podeMover(p) ? `<input type="checkbox" data-sel="${p.id}">` : ''}</label>
             <div style="flex:1;min-width:0"><div class="tit">${h(p.ordem)}${p.lote ? ` <span class="muted">· ${h(p.lote)}</span>` : ''}</div>
@@ -81,7 +81,7 @@ export async function render(el) {
           </div>
           <div class="det">${h(resumoEspec(p))}</div>
           ${p.faccao ? `<div class="det">Facção: <b>${h(p.faccao)}</b>${p.dividido ? ' (DIV2)' : ''}</div>` : ''}
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${chipSituacao(p)} ${chipPrazo(p)} ${seloEscudo(p)} ${seloChecklist(p)} ${p.reposicoes_pendentes ? chip(p.reposicoes_pendentes + ' reposição', 'alerta') : ''}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${seloReposicao(p)} ${chipSituacao(p)} ${chipPrazo(p)} ${seloEscudo(p)} ${seloChecklist(p)} ${p.reposicoes_pendentes ? chip(p.reposicoes_pendentes + ' reposição', 'alerta') : ''}</div>
           ${p.setor === 'DESIGN-GRID' || podeMover(p) ? `<div class="acoes-card">${p.setor === 'DESIGN-GRID' ? `<button class="btn peq ck-bt ${p.checklist_concluido_em ? 'ok' : ''}" data-ck="${p.id}">${p.checklist_concluido_em ? '☑' : '☐'} Checklist</button>` : ''}${!podeMover(p) ? '' : p.inicio_setor
             ? `<button class="btn peq pri" data-fin="${p.id}">✔ Finalizar</button>`
             : `<button class="btn peq pri" data-ini="${p.id}">▶ Iniciar</button>`}</div>` : ''}
@@ -119,11 +119,12 @@ async function renderKanban(el, setores, recarregar) {
 
   function cartao(p) {
     const mover = podeMover(p);
-    return `<div class="kcard ${p.inicio_setor ? 'andamento' : ''} ${p.prazo_status === 'ATRASADO' ? 'atrasado' : ''} ${ehEscudoEspecial(p) ? 'especial' : ''}" data-id="${p.id}" ${mover && p.inicio_setor ? 'draggable="true"' : ''}>
+    return `<div class="kcard ${p.inicio_setor ? 'andamento' : ''} ${p.prazo_status === 'ATRASADO' ? 'atrasado' : ''} ${ehEscudoEspecial(p) ? 'especial' : ''} ${voltouDaReposicao(p) ? 'rep-volta' : ''}" data-id="${p.id}" ${mover && p.inicio_setor ? 'draggable="true"' : ''}>
       <div class="kop">OP ${String(p.numero).padStart(5, '0')}</div>
       <div class="tit">${h(p.ordem)}${p.lote ? ` <span class="muted">· ${h(p.lote)}</span>` : ''} ${p.outros_da_ordem ? '<span title="Há outros pedidos desta ordem em aberto">⚠️</span>' : ''}</div>
       <div class="det">${h(p.artigo || '')} · <b>${num(p.qtd)}</b> pç · entrega ${data(p.data_entrega)}</div>
       <div class="det">${h(p.vendedor || 'Sem vendedor')}${p.faccao ? ' · ' + h(p.faccao) : ''}${p.dividido ? ' (DIV2)' : ''}</div>
+      ${p.rep_origem_setor_id ? `<div class="rod">${seloReposicao(p)}</div>` : ''}
       ${ehEscudoEspecial(p) ? `<div class="rod">${seloEscudo(p)}${p.escudo_enviado_em ? '' : `<button class="btn peq esc-bt" data-esc="${p.id}" title="Marcar o escudo como enviado">✔ Enviado</button>`}</div>` : ''}
       <div class="rod">${p.inicio_setor ? chip('▶ ' + (p.operador || 'em andamento'), 'info') : ''} ${chipPrazo(p)}
         ${p.reposicoes_pendentes ? chip('♻ ' + p.reposicoes_pendentes, 'alerta') : ''}

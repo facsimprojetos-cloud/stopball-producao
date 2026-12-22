@@ -1,0 +1,6 @@
+-- stopball_12_reposicao_volta (aplicada via MCP)
+-- pedidos.rep_origem_setor_id / rep_operador_id / rep_desde / rep_voltou_em
+-- _rep_mover(): ao ir para DESIGN-REPOSIÇÃO guarda setor de origem + operador que mandou;
+-- ao voltar para o setor de origem marca rep_voltou_em ("veio da reposição · <operador>");
+-- ao sair do setor de origem depois de voltar (ou ir p/ EXPEDIÇÃO/ENTREGUE) limpa.
+-- finalizar_setor e mover_sem_apontamento passam a chamar _rep_mover; v_pedidos ganha rep_operador, rep_origem.

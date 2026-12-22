@@ -400,3 +400,11 @@ html[data-tema="escuro"]{--escudo:#c4a7f5;--escudo-bg:#2a1f45}
 .kcol.destaque{outline:3px solid var(--acento);outline-offset:-1px}
 .opm-escudo{font-size:7pt;font-weight:900;letter-spacing:.06em;background:#ede4ff;color:#5b21b6;border-radius:1.6mm;padding:1mm 2mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .aviso-lote{background:var(--info-bg);color:var(--texto);border:1px solid var(--info);border-radius:10px;padding:10px 12px;font-size:.85rem}
+
+/* ===== Reposição: quem mandou / voltou da reposição ===== */
+:root{--rep:#0f766e;--rep-bg:#ccfbf1}
+html[data-tema="escuro"]{--rep:#5eead4;--rep-bg:#123b37}
+.chip.repos{background:var(--rep-bg);color:var(--rep)}
+.chip.repos.volta{background:var(--rep);color:#fff}
+html[data-tema="escuro"] .chip.repos.volta{color:#062a26}
+.kcard.rep-volta,.pedido-card.rep-volta{outline:2px solid var(--rep);outline-offset:-1px;background:color-mix(in srgb,var(--rep-bg) 55%,var(--card))}

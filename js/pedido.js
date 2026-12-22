@@ -18,6 +18,14 @@ export const podeEditar = () => tem('pedidos');
 // escudo especial = qualquer escudo que não seja só SUBLIMADO (precisa ser enviado antes da CALANDRA)
 export const escudosEspeciais = (p) => (p.escudos || []).filter(e => e.trim() && e.trim().toUpperCase() !== 'SUBLIMADO');
 export const ehEscudoEspecial = (p) => p.escudo_especial ?? escudosEspeciais(p).length > 0;
+// reposição: quem mandou e se já voltou para o setor de origem (para essa pessoa casar as peças)
+export const voltouDaReposicao = (p) => !!p.rep_voltou_em && p.setor_id === p.rep_origem_setor_id;
+export function seloReposicao(p) {
+  if (!p.rep_origem_setor_id) return '';
+  const quem = h(p.rep_operador || 'sem operador');
+  if (voltouDaReposicao(p)) return `<span class="chip repos volta" title="Voltou da reposição em ${h(dataHora(p.rep_voltou_em))}. Quem mandou: ${quem}">🔁 Veio da reposição · ${quem}</span>`;
+  return `<span class="chip repos" title="Mandado para a reposição em ${h(dataHora(p.rep_desde))}, saindo de ${h(p.rep_origem || '')}">🔁 Reposição · ${quem} (${h(p.rep_origem || '')})</span>`;
+}
 export function seloEscudo(p) {
   if (!ehEscudoEspecial(p)) return '';
   const tipos = h(escudosEspeciais(p).join(' + '));
@@ -80,7 +88,8 @@ export async function iniciar(pedidos, depois) {
     titulo: lista.length > 1 ? `Iniciar ${lista.length} pedidos` : `Iniciar · ${lista[0].ordem}`,
     corpo: `<form id="fi" class="grade">
       <div class="muted">Setor: <b>${h(lista[0].setor)}</b>${lista.length > 1 ? ` · ${lista.map(p => h(p.ordem)).join(', ')}` : ''}</div>
-      <label class="campo">Operador<select name="op" required>${opcoes(ativos(c.operadores), '', 'nome')}</select></label>
+      ${lista.length === 1 && voltouDaReposicao(lista[0]) ? `<div class="aviso-lote">🔁 Este pedido <b>voltou da reposição</b> — quem mandou foi <b>${h(lista[0].rep_operador || '')}</b>, que casa as peças.</div>` : ''}
+      <label class="campo">Operador<select name="op" required>${opcoes(ativos(c.operadores), lista.length === 1 && voltouDaReposicao(lista[0]) ? lista[0].rep_operador_id : '', 'nome')}</select></label>
     </form>`,
     botoes: [{ texto: 'Cancelar' }, { texto: 'Iniciar', classe: 'pri', acao: async (m) => {
       const f = m.querySelector('#fi'); if (!f.reportValidity()) return false;
@@ -179,7 +188,7 @@ export async function abrirPedido(id, depois) {
   const m = modal({
     titulo: `OP ${numOP(p)} · ${p.ordem}${p.lote ? ' · lote ' + p.lote : ''}`, largo: true,
     corpo: `
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${chip(p.setor, 'acento')} ${chipSituacao(p)} ${chipPrazo(p)} ${seloEscudo(p)}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${chip(p.setor, 'acento')} ${chipSituacao(p)} ${chipPrazo(p)} ${seloReposicao(p)} ${seloEscudo(p)}
         ${p.dividido ? chip('Dividido (DIV2)', 'info') : ''} ${p.outros_da_ordem ? chip(`+${p.outros_da_ordem} pedido(s) da mesma ordem em aberto`, 'alerta') : ''}</div>
       <div class="grade g3">
         ${linha('Artigo', h(p.artigo || ''))}${linha('Quantidade', num(p.qtd))}${linha('Vendedor', h(p.vendedor || ''))}
