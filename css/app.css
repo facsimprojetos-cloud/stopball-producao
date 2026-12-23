@@ -448,3 +448,7 @@ html.modo-tv:fullscreen .tv-acoes .tv-bt{opacity:.25} html.modo-tv:fullscreen .t
 .tv-datas{display:flex;flex-direction:column;align-items:stretch;gap:2px} .tv-datas b{color:#8a8a8a;font-size:11px;font-weight:400}
 .tv-datas input{font-size:12px!important;color-scheme:dark;min-width:0}
 .tv-semanas{display:flex;gap:4px;margin-top:4px} .tv-semanas .tv-bt{padding:3px 6px;font-size:12px;flex:1}
+.tv-lin.atr{background:linear-gradient(90deg,rgba(220,38,38,.28),rgba(220,38,38,.08));border-left:3px solid #ef4444}
+.tv-lin.atr span:first-child{color:#fff}
+.tv-atr{display:block;font-style:normal;font-size:.72em;font-weight:700;color:#fca5a5;letter-spacing:.03em;margin-top:2px}
+.tv-tot small em{color:#fca5a5;font-style:normal}

@@ -32,7 +32,26 @@ function diaDoPeriodo(i) { // data da coluna (só quando o período é uma seman
   return dias <= 6 && iso >= periodo.ini && iso <= periodo.fim ? dm(iso) : '';
 }
 
+// Regras do time: não aparecem nem contam os terceirizados (TR), a SASP e as cópias DIV2 (pedido dividido entre facções)
+const ORDENS_OCULTAS = ['SASP'];
+export const oculto = (p) => !!p.dividido || /\(TR\)/i.test(p.ordem || '') || /TERCEIRIZ/i.test(p.artigo || '')
+  || ORDENS_OCULTAS.includes(String(p.ordem || '').trim().toUpperCase());
+
+// Pedido que passou do dia de entrega sem ir para a expedição aparece no dia de hoje como ATRASADO
+// (no sábado/domingo, na segunda seguinte).
+function diaDeHoje() {
+  const [a, m, d] = isoLocal(new Date()).split('-').map(Number);
+  const x = new Date(Date.UTC(a, m - 1, d)); const w = x.getUTCDay();
+  if (w === 6) x.setUTCDate(x.getUTCDate() + 2); else if (w === 0) x.setUTCDate(x.getUTCDate() + 1);
+  return { hoje: isoLocal(new Date()), coluna: x.toISOString().slice(0, 10) };
+}
+export function dataNoPainel(p, ref = diaDeHoje()) {
+  if (!p.data_entrega) return { data: null, atrasado: false };
+  return p.data_entrega < ref.hoje ? { data: ref.coluna, atrasado: true } : { data: p.data_entrega, atrasado: false };
+}
+
 const filtro = { setor: pref.get('setor', ''), artigo: pref.get('artigo', ''), ordem: '', operador: pref.get('operador', '') };
+if (filtro.artigo === '!TERC') filtro.artigo = ''; // opção antiga
 
 // dia da semana (1 = segunda … 7 = domingo) da data AAAA-MM-DD, sem fuso
 function diaSemana(iso) {
@@ -64,11 +83,12 @@ async function carregar() {
 }
 
 function filtrados() {
-  const o = filtro.ordem.trim().toUpperCase();
-  return pedidos.filter(p => (!periodo.ini || (p.data_entrega && p.data_entrega >= periodo.ini))
-    && (!periodo.fim || (p.data_entrega && p.data_entrega <= periodo.fim))
+  const o = filtro.ordem.trim().toUpperCase(); const ref = diaDeHoje();
+  return pedidos.filter(p => !oculto(p)).map(p => ({ ...p, _d: dataNoPainel(p, ref) }))
+    .filter(p => p._d.data && (!periodo.ini || p._d.data >= periodo.ini) && (!periodo.fim || p._d.data <= periodo.fim))
+    .filter(p => true
     && (!filtro.setor || p.setor === filtro.setor)
-    && (!filtro.artigo || (filtro.artigo === '!TERC' ? !/TERCEIRIZ/i.test(p.artigo || '') : p.artigo === filtro.artigo))
+    && (!filtro.artigo || p.artigo === filtro.artigo)
     && (!filtro.operador || p.operador === filtro.operador || p.faccao === filtro.operador)
     && (!o || String(p.ordem || '').toUpperCase().includes(o)));
 }
@@ -80,17 +100,20 @@ const sel = (nome, rotulo, itens, extra = '') => `<label class="tv-filtro"><span
 function desenhar(el) {
   const ps = filtrados();
   const col = DIAS.map(() => []);
-  for (const p of ps) { const d = diaSemana(p.data_entrega); if (d >= 1 && d <= 5) col[d - 1].push(p); }
+  for (const p of ps) { const d = diaSemana(p._d.data); if (d >= 1 && d <= 5) col[d - 1].push(p); }
+  // em cada dia: primeiro os pedidos do dia, depois os atrasados; dentro de cada grupo, maior quantidade primeiro
+  col.forEach(c => c.sort((a, b) => (a._d.atrasado - b._d.atrasado) || ((Number(b.qtd) || 0) - (Number(a.qtd) || 0))));
   const total = col.flat().reduce((s, p) => s + (Number(p.qtd) || 0), 0);
   const corpoCol = el.querySelectorAll('.tv-col .tv-linhas');
   const topos = [...corpoCol].map(c => c.scrollTop);
   el.querySelector('#tv-colunas').innerHTML = col.map((c, i) => {
     const soma = c.reduce((s, p) => s + (Number(p.qtd) || 0), 0);
+    const atr = c.filter(p => p._d.atrasado).length;
     return `<section class="tv-col">
-      <header><h2>${DIAS[i]}${diaDoPeriodo(i) ? ` <small>${diaDoPeriodo(i)}</small>` : ''}</h2><div class="tv-tot"><b>${num(soma)}</b><small>${c.length} pedido${c.length === 1 ? '' : 's'}</small></div></header>
+      <header><h2>${DIAS[i]}${diaDoPeriodo(i) ? ` <small>${diaDoPeriodo(i)}</small>` : ''}</h2><div class="tv-tot"><b>${num(soma)}</b><small>${c.length} pedido${c.length === 1 ? '' : 's'}${atr ? ` · <em>${atr} atrasado${atr === 1 ? '' : 's'}</em>` : ''}</small></div></header>
       <div class="tv-cab"><span>ORDEM</span><span>SETOR PERSONALIZADO</span><span>L</span><span>QTD</span></div>
-      <div class="tv-linhas">${c.map(p => `<div class="tv-lin ${p.prazo_status === 'ATRASADO' ? 'atr' : ''}" title="OP ${h(p.numero)} · entrega ${h(p.data_entrega || '')}">
-        <span>${h(p.ordem)}</span><span>${h(setorPersonalizado(p))}</span><span>${h(p.lote || '-')}</span><span>${num(p.qtd)}</span></div>`).join('')
+      <div class="tv-linhas">${c.map(p => `<div class="tv-lin ${p._d.atrasado ? 'atr' : ''}" title="OP ${h(p.numero)} · entrega ${h(dm(p.data_entrega))}">
+        <span>${h(p.ordem)}${p._d.atrasado ? `<i class="tv-atr">ATRASADO · ${h(dm(p.data_entrega))}</i>` : ''}</span><span>${h(setorPersonalizado(p))}</span><span>${h(p.lote || '-')}</span><span>${num(p.qtd)}</span></div>`).join('')
         || '<div class="tv-vazio">Nada para entregar</div>'}</div></section>`;
   }).join('');
   el.querySelectorAll('.tv-col .tv-linhas').forEach((c, i) => { c.scrollTop = topos[i] || 0; });
@@ -105,7 +128,7 @@ function montarFiltros(el) {
       <div class="tv-semanas"><button class="tv-bt" data-sem="-1" title="Semana anterior">◀</button><button class="tv-bt" data-sem="0">Esta semana</button><button class="tv-bt" data-sem="1" title="Próxima semana">▶</button></div>
     </div>
     ${sel('setor', 'SETOR', lista('setor'))}
-    ${sel('artigo', 'ARTIGO', lista('artigo'), `<option value="!TERC" ${filtro.artigo === '!TERC' ? 'selected' : ''}>Todos, menos terceirizados</option>`)}
+    ${sel('artigo', 'ARTIGO', [...new Set(pedidos.filter(p => !oculto(p)).map(p => p.artigo).filter(Boolean))].sort())}
     <label class="tv-filtro"><span>ORDEM</span><input data-f="ordem" value="${h(filtro.ordem)}" placeholder="Digite…"></label>
     ${sel('operador', 'OPERADOR / FACÇÃO', [...new Set([...lista('operador'), ...lista('faccao')])].sort())}`;
   let desloc = 0;
