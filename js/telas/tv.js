@@ -1,4 +1,4 @@
-// Painel de TV "Previsões": pedidos em aberto em colunas de segunda a sexta, pelo dia da semana da data de entrega
+// Painel de TV "Previsões": pedidos em aberto com entrega no período escolhido (padrão: semana atual), em colunas de segunda a sexta
 // (mesma regra do BI "STOPBALL PREVISÕES"). Ao ir para EXPEDIÇÃO/ENTREGUE o pedido some da tela.
 import { db } from '../estado.js';
 import { h, num } from '../util.js';
@@ -12,6 +12,26 @@ const pref = {
 };
 
 let pedidos = [], timer = null, rolagem = null, ultima = null;
+// período: por padrão a semana atual (segunda a sexta); a TV vira de semana sozinha
+const isoLocal = (d) => d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+function semana(desloc = 0) {
+  const [a, m, d] = isoLocal(new Date()).split('-').map(Number);
+  const hoje = new Date(Date.UTC(a, m - 1, d)); const w = hoje.getUTCDay() || 7;
+  const seg = new Date(hoje); seg.setUTCDate(hoje.getUTCDate() - (w - 1) + desloc * 7);
+  const sex = new Date(seg); sex.setUTCDate(seg.getUTCDate() + 4);
+  return { ini: seg.toISOString().slice(0, 10), fim: sex.toISOString().slice(0, 10) };
+}
+const periodo = { auto: true, ...semana() };
+const dm = (iso) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '';
+function diaDoPeriodo(i) { // data da coluna (só quando o período é uma semana só)
+  if (!periodo.ini || !periodo.fim) return '';
+  const [a, m, d] = periodo.ini.split('-').map(Number); const ini = new Date(Date.UTC(a, m - 1, d));
+  const w = ini.getUTCDay() || 7; const x = new Date(ini); x.setUTCDate(ini.getUTCDate() + (i + 1 - w));
+  const iso = x.toISOString().slice(0, 10);
+  const dias = (Date.parse(periodo.fim) - Date.parse(periodo.ini)) / 864e5;
+  return dias <= 6 && iso >= periodo.ini && iso <= periodo.fim ? dm(iso) : '';
+}
+
 const filtro = { setor: pref.get('setor', ''), artigo: pref.get('artigo', ''), ordem: '', operador: pref.get('operador', '') };
 
 // dia da semana (1 = segunda … 7 = domingo) da data AAAA-MM-DD, sem fuso
@@ -45,7 +65,9 @@ async function carregar() {
 
 function filtrados() {
   const o = filtro.ordem.trim().toUpperCase();
-  return pedidos.filter(p => (!filtro.setor || p.setor === filtro.setor)
+  return pedidos.filter(p => (!periodo.ini || (p.data_entrega && p.data_entrega >= periodo.ini))
+    && (!periodo.fim || (p.data_entrega && p.data_entrega <= periodo.fim))
+    && (!filtro.setor || p.setor === filtro.setor)
     && (!filtro.artigo || (filtro.artigo === '!TERC' ? !/TERCEIRIZ/i.test(p.artigo || '') : p.artigo === filtro.artigo))
     && (!filtro.operador || p.operador === filtro.operador || p.faccao === filtro.operador)
     && (!o || String(p.ordem || '').toUpperCase().includes(o)));
@@ -65,7 +87,7 @@ function desenhar(el) {
   el.querySelector('#tv-colunas').innerHTML = col.map((c, i) => {
     const soma = c.reduce((s, p) => s + (Number(p.qtd) || 0), 0);
     return `<section class="tv-col">
-      <header><h2>${DIAS[i]}</h2><div class="tv-tot"><b>${num(soma)}</b><small>${c.length} pedido${c.length === 1 ? '' : 's'}</small></div></header>
+      <header><h2>${DIAS[i]}${diaDoPeriodo(i) ? ` <small>${diaDoPeriodo(i)}</small>` : ''}</h2><div class="tv-tot"><b>${num(soma)}</b><small>${c.length} pedido${c.length === 1 ? '' : 's'}</small></div></header>
       <div class="tv-cab"><span>ORDEM</span><span>SETOR PERSONALIZADO</span><span>L</span><span>QTD</span></div>
       <div class="tv-linhas">${c.map(p => `<div class="tv-lin ${p.prazo_status === 'ATRASADO' ? 'atr' : ''}" title="OP ${h(p.numero)} · entrega ${h(p.data_entrega || '')}">
         <span>${h(p.ordem)}</span><span>${h(setorPersonalizado(p))}</span><span>${h(p.lote || '-')}</span><span>${num(p.qtd)}</span></div>`).join('')
@@ -78,10 +100,21 @@ function desenhar(el) {
 
 function montarFiltros(el) {
   el.querySelector('#tv-filtros').innerHTML = `
+    <div class="tv-filtro"><span>PERÍODO DE ENTREGA</span>
+      <div class="tv-datas"><input type="date" id="tv-ini" value="${periodo.ini}"><b>até</b><input type="date" id="tv-fim" value="${periodo.fim}"></div>
+      <div class="tv-semanas"><button class="tv-bt" data-sem="-1" title="Semana anterior">◀</button><button class="tv-bt" data-sem="0">Esta semana</button><button class="tv-bt" data-sem="1" title="Próxima semana">▶</button></div>
+    </div>
     ${sel('setor', 'SETOR', lista('setor'))}
     ${sel('artigo', 'ARTIGO', lista('artigo'), `<option value="!TERC" ${filtro.artigo === '!TERC' ? 'selected' : ''}>Todos, menos terceirizados</option>`)}
     <label class="tv-filtro"><span>ORDEM</span><input data-f="ordem" value="${h(filtro.ordem)}" placeholder="Digite…"></label>
     ${sel('operador', 'OPERADOR / FACÇÃO', [...new Set([...lista('operador'), ...lista('faccao')])].sort())}`;
+  let desloc = 0;
+  const datas = () => { el.querySelector('#tv-ini').value = periodo.ini; el.querySelector('#tv-fim').value = periodo.fim; desenhar(el); };
+  el.querySelectorAll('[data-sem]').forEach(b => b.onclick = () => {
+    desloc = b.dataset.sem === '0' ? 0 : desloc + Number(b.dataset.sem);
+    Object.assign(periodo, semana(desloc), { auto: desloc === 0 }); datas();
+  });
+  ['ini', 'fim'].forEach(k => el.querySelector('#tv-' + k).addEventListener('change', (e) => { periodo[k] = e.target.value; periodo.auto = false; desenhar(el); }));
   el.querySelectorAll('[data-f]').forEach(c => c.addEventListener(c.tagName === 'INPUT' ? 'input' : 'change', () => {
     filtro[c.dataset.f] = c.value; if (c.dataset.f !== 'ordem') pref.set(c.dataset.f, c.value); desenhar(el);
   }));
@@ -130,6 +163,7 @@ export async function render(el) {
   };
   el.querySelector('#tv-voltar').onclick = (e) => { e.preventDefault(); sair(); location.hash = '#/painel'; location.reload(); };
   const atualizar = async () => {
+    if (periodo.auto) { const s = semana(); if (s.ini !== periodo.ini) { Object.assign(periodo, s); const i = el.querySelector('#tv-ini'); if (i) { i.value = s.ini; el.querySelector('#tv-fim').value = s.fim; } } }
     try { await carregar(); if (!el.querySelector('#tv-filtros select')) montarFiltros(el); desenhar(el); }
     catch (e) { el.querySelector('#tv-hora').textContent = '⚠ Sem conexão — tentando de novo'; console.error(e); }
   };

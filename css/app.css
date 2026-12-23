@@ -444,3 +444,7 @@ html.modo-tv:fullscreen .tv-acoes .tv-bt{opacity:.25} html.modo-tv:fullscreen .t
 .tv-filtro select,.tv-filtro input{background:#000;color:var(--tv-verde);border:0;font-size:14px;outline:none;width:100%}
 .tv-filtro select option{background:#000}
 @media (max-width:900px){html.modo-tv,html.modo-tv body{overflow:auto}.tv{height:auto}.tv-corpo{flex-direction:column}.tv-colunas{grid-template-columns:1fr}.tv-linhas{max-height:60vh}.tv-lado{width:auto}}
+.tv-col h2 small{color:#bdbdbd;font-size:.62em;font-weight:600;margin-left:4px}
+.tv-datas{display:flex;align-items:center;gap:4px} .tv-datas b{color:#8a8a8a;font-size:11px;font-weight:400}
+.tv-datas input{font-size:12px!important;color-scheme:dark;min-width:0}
+.tv-semanas{display:flex;gap:4px;margin-top:4px} .tv-semanas .tv-bt{padding:3px 6px;font-size:12px;flex:1}
