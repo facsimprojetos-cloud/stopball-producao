@@ -1,7 +1,7 @@
 import { EMPRESA, DOMINIO_INTERNO, LOGIN_GOOGLE } from './config.js';
 import { db, ctx, tem } from './estado.js';
 // Versão publicada: muda a cada atualização para o navegador não usar telas antigas do cache
-const VERSAO = '202612221430'; // atualizar a cada publicação
+const VERSAO = '202612231600'; // atualizar a cada publicação
 import { h, toast, modal } from './util.js';
 
 // ---------- Preferências da tela (guardadas neste navegador) ----------
@@ -23,6 +23,7 @@ const ROTAS = [
   { hash: '#/pedidos', nome: 'Pedidos', ico: '📋', modulo: 'pedidos' },
   { hash: '#/reposicoes', nome: 'Reposições', ico: '♻️', modulo: 'reposicoes' },
   { hash: '#/historico', nome: 'Histórico e tempos', ico: '⏱️', modulo: 'historico' },
+  { hash: '#/tv', nome: 'Painel TV (previsões)', ico: '📺', modulo: 'tv', novaAba: true },
   { hash: '#/p/', nome: 'Abrir OP', ico: '🔎', modulo: 'abrir', menu: false, marca: '#/pedidos' },
   { grupo: 'Gestão' },
   { hash: '#/cadastros', nome: 'Cadastros', ico: '🗂️', modulo: 'cadastros', perfil: 'admin' },
@@ -45,7 +46,7 @@ function montarLayout() {
     if (r.grupo) { grupo = r.grupo; continue; }
     if (!visiveis.includes(r) || r.menu === false) continue;
     if (grupo) { itens += `<div class="grupo">${h(grupo)}</div>`; grupo = null; }
-    itens += `<a href="${r.hash}" data-hash="${r.hash}" title="${h(r.nome)}"><span class="ico">${r.ico}</span><span class="txt">${h(r.nome)}</span></a>`;
+    itens += `<a href="${r.hash}" data-hash="${r.hash}" ${r.novaAba ? 'target="_blank" rel="noopener"' : ''} title="${h(r.nome)}"><span class="ico">${r.ico}</span><span class="txt">${h(r.nome)}</span></a>`;
   }
   app.innerHTML = `
     <div class="topo-mobile"><button id="abre-menu" aria-label="Abrir menu">☰</button><img src="img/logo.png" alt="${h(EMPRESA)}" style="height:26px"></div>
@@ -90,6 +91,7 @@ function montarLayout() {
 
 let navSeq = 0;
 async function navegar() {
+  if (location.hash.startsWith('#/tv')) return abrirTV();
   const visiveis = rotasVisiveis();
   const el = document.getElementById('conteudo');
   document.querySelectorAll('#modal-raiz .modal-fundo').forEach(m => m.remove()); // trocar de tela fecha janelas abertas
@@ -110,6 +112,13 @@ async function navegar() {
   }
 }
 export function recarregarTela() { navegar(); }
+
+// Painel de TV: tela inteira, sem o menu
+async function abrirTV() {
+  const app = document.getElementById('app');
+  try { const mod = await carregarModulo('tv'); await mod.render(app); }
+  catch (e) { console.error(e); app.innerHTML = `<div class="card erro-box">Erro ao abrir o painel: ${h(e.message || e)}</div>`; }
+}
 
 // ---------- Autenticação ----------
 // "design" → design@stopball.app ; e-mail real fica como está
@@ -262,8 +271,9 @@ async function iniciarSessao() {
   ctx.provedor = session.user.app_metadata?.provider || 'email';
   ctx.nome = status.usuario.nome; ctx.perfis = status.usuario.perfis || [];
   if (/access_token=|^#$/.test(location.hash)) history.replaceState(null, '', location.pathname);
-  montarLayout();
   window.addEventListener('hashchange', navegar);
+  if (location.hash.startsWith('#/tv')) return abrirTV();
+  montarLayout();
   navegar();
 }
 
