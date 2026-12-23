@@ -431,9 +431,8 @@ html.modo-tv:fullscreen .tv-acoes .tv-bt{opacity:.25} html.modo-tv:fullscreen .t
 .tv-linhas{flex:1;overflow-y:auto;scrollbar-width:none;min-height:0}
 .tv-linhas::-webkit-scrollbar{display:none}
 .tv-lin{color:var(--tv-verde);font-size:clamp(10px,.78vw,14px);padding:7px 8px;border-bottom:1px solid var(--tv-linha);text-align:center;text-transform:uppercase}
-.tv-lin span{overflow-wrap:anywhere}
+.tv-lin span{overflow-wrap:break-word;word-break:normal;hyphens:none}
 .tv-lin span:last-child{font-weight:700;color:#e9ff7a}
-.tv-lin.atr span:first-child{color:#ff6b5a}
 .tv-vazio{color:#666;text-align:center;padding:30px 0}
 .tv-lado{width:clamp(180px,13vw,250px);display:flex;flex-direction:column;gap:14px;align-items:stretch}
 .tv-logo{width:100%;padding:6px 4px}
