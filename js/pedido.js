@@ -26,6 +26,8 @@ export function seloReposicao(p) {
   if (voltouDaReposicao(p)) return `<span class="chip repos volta" title="Voltou da reposição em ${h(dataHora(p.rep_voltou_em))}. Quem mandou: ${quem}">🔁 Veio da reposição · ${quem}</span>`;
   return `<span class="chip repos" title="Mandado para a reposição em ${h(dataHora(p.rep_desde))}, saindo de ${h(p.rep_origem || '')}">🔁 Reposição · ${quem} (${h(p.rep_origem || '')})</span>`;
 }
+export const seloLimpeza = (p) => p.limpeza_virada_em && ['EXPEDIÇÃO'].includes(p.setor)
+  ? `<span class="chip limpeza" title="Entrega até 18/12 que ainda estava em aberto na virada do sistema. Confira e passe para ENTREGUE.">🧹 Limpeza da virada</span>` : '';
 export function seloEscudo(p) {
   if (!ehEscudoEspecial(p)) return '';
   const tipos = h(escudosEspeciais(p).join(' + '));
@@ -188,7 +190,7 @@ export async function abrirPedido(id, depois) {
   const m = modal({
     titulo: `OP ${numOP(p)} · ${p.ordem}${p.lote ? ' · lote ' + p.lote : ''}`, largo: true,
     corpo: `
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${chip(p.setor, 'acento')} ${chipSituacao(p)} ${chipPrazo(p)} ${seloReposicao(p)} ${seloEscudo(p)}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${chip(p.setor, 'acento')} ${chipSituacao(p)} ${chipPrazo(p)} ${seloReposicao(p)} ${seloLimpeza(p)} ${seloEscudo(p)}
         ${p.dividido ? chip('Dividido (DIV2)', 'info') : ''} ${p.outros_da_ordem ? chip(`+${p.outros_da_ordem} pedido(s) da mesma ordem em aberto`, 'alerta') : ''}</div>
       <div class="grade g3">
         ${linha('Artigo', h(p.artigo || ''))}${linha('Quantidade', num(p.qtd))}${linha('Vendedor', h(p.vendedor || ''))}

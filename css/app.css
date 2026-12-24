@@ -452,3 +452,5 @@ html.modo-tv:fullscreen .tv-acoes .tv-bt{opacity:.25} html.modo-tv:fullscreen .t
 .tv-lin.atr span:first-child{color:#fff}
 .tv-atr{display:block;font-style:normal;font-size:.72em;font-weight:700;color:#fca5a5;letter-spacing:.03em;margin-top:2px}
 .tv-tot small em{color:#fca5a5;font-style:normal}
+.chip.limpeza{background:#fef3c7;color:#92400e}
+html[data-tema="escuro"] .chip.limpeza{background:#3b2f0a;color:#fcd34d}

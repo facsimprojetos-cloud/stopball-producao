@@ -1,2 +1,4 @@
 -- stopball_13_numero_op_sequencial_import: sincronizar() numera OPs novas em sequência (após as já existentes)
 -- stopball_14_telas_por_usuario: usuarios.telas text[] (NULL = todas do perfil); status_sistema devolve 'telas'
+-- stopball_15_virada_limpeza (24/12/2026): última importação da planilha; pedidos com entrega <= 18/12 em aberto
+--   foram para EXPEDIÇÃO com pedidos.limpeza_virada_em e apontamento no histórico; token de importação desativado.
