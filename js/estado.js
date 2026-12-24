@@ -8,7 +8,7 @@ export const db = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 });
 
-export const ctx = { usuario: null, perfis: [], nome: '', email: '', provedor: 'email' };
+export const ctx = { usuario: null, perfis: [], telas: null, nome: '', email: '', provedor: 'email' };
 
 export function tem(perfil) {
   return ctx.perfis.includes('admin') || ctx.perfis.includes(perfil);

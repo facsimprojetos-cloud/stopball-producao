@@ -1,0 +1,2 @@
+-- stopball_13_numero_op_sequencial_import: sincronizar() numera OPs novas em sequência (após as já existentes)
+-- stopball_14_telas_por_usuario: usuarios.telas text[] (NULL = todas do perfil); status_sistema devolve 'telas'

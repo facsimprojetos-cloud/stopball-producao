@@ -1,7 +1,7 @@
 import { EMPRESA, DOMINIO_INTERNO, LOGIN_GOOGLE } from './config.js';
 import { db, ctx, tem } from './estado.js';
 // Versão publicada: muda a cada atualização para o navegador não usar telas antigas do cache
-const VERSAO = '202612231700'; // atualizar a cada publicação
+const VERSAO = '202612241815'; // atualizar a cada publicação
 import { h, toast, modal } from './util.js';
 
 // ---------- Preferências da tela (guardadas neste navegador) ----------
@@ -19,17 +19,20 @@ let recuperandoSenha = /type=recovery/.test(location.hash);
 // ---------- Menu / rotas ----------
 const ROTAS = [
   { grupo: 'Produção' },
-  { hash: '#/painel', nome: 'Painel por setor', ico: '🏭', modulo: 'painel' },
-  { hash: '#/pedidos', nome: 'Pedidos', ico: '📋', modulo: 'pedidos' },
-  { hash: '#/reposicoes', nome: 'Reposições', ico: '♻️', modulo: 'reposicoes' },
-  { hash: '#/historico', nome: 'Histórico e tempos', ico: '⏱️', modulo: 'historico' },
-  { hash: '#/tv', nome: 'Painel TV (previsões)', ico: '📺', modulo: 'tv', novaAba: true },
-  { hash: '#/p/', nome: 'Abrir OP', ico: '🔎', modulo: 'abrir', menu: false, marca: '#/pedidos' },
+  { hash: '#/painel', nome: 'Painel por setor', ico: '🏭', modulo: 'painel', tela: 'painel' },
+  { hash: '#/pedidos', nome: 'Pedidos', ico: '📋', modulo: 'pedidos', tela: 'pedidos' },
+  { hash: '#/reposicoes', nome: 'Reposições', ico: '♻️', modulo: 'reposicoes', tela: 'reposicoes' },
+  { hash: '#/historico', nome: 'Histórico e tempos', ico: '⏱️', modulo: 'historico', tela: 'historico' },
+  { hash: '#/tv', nome: 'Painel TV (previsões)', ico: '📺', modulo: 'tv', novaAba: true, tela: 'tv' },
+  { hash: '#/p/', nome: 'Abrir OP', ico: '🔎', modulo: 'abrir', menu: false, marca: '#/pedidos', tela: 'pedidos' },
   { grupo: 'Gestão' },
-  { hash: '#/cadastros', nome: 'Cadastros', ico: '🗂️', modulo: 'cadastros', perfil: 'admin' },
-  { hash: '#/usuarios', nome: 'Usuários', ico: '👥', modulo: 'usuarios', perfil: 'admin' },
+  { hash: '#/cadastros', nome: 'Cadastros', ico: '🗂️', modulo: 'cadastros', perfil: 'admin', tela: 'cadastros' },
+  { hash: '#/usuarios', nome: 'Usuários', ico: '👥', modulo: 'usuarios', perfil: 'admin', tela: 'usuarios' },
 ];
-const podeVer = (r) => !r.perfil || [].concat(r.perfil).some(p => tem(p));
+// perfil libera o acesso; a lista de telas do usuário (definida em Usuários) restringe o que aparece.
+// O administrador sempre vê "Usuários", para não se trancar fora.
+const podeVer = (r) => (!r.perfil || [].concat(r.perfil).some(p => tem(p)))
+  && (!Array.isArray(ctx.telas) || ctx.telas.includes(r.tela) || (r.tela === 'usuarios' && tem('admin')));
 const rotasVisiveis = () => ROTAS.filter(r => r.hash && podeVer(r));
 
 const cacheModulos = {};
@@ -116,6 +119,7 @@ export function recarregarTela() { navegar(); }
 // Painel de TV: tela inteira, sem o menu
 async function abrirTV() {
   const app = document.getElementById('app');
+  if (!podeVer(ROTAS.find(r => r.tela === 'tv'))) { app.innerHTML = '<div class="login"><div class="card erro-box">O painel de TV não está liberado para este usuário.</div></div>'; return; }
   try { const mod = await carregarModulo('tv'); await mod.render(app); }
   catch (e) { console.error(e); app.innerHTML = `<div class="card erro-box">Erro ao abrir o painel: ${h(e.message || e)}</div>`; }
 }
@@ -269,7 +273,7 @@ async function iniciarSessao() {
   if (!status.usuario || !status.usuario.ativo) return telaSemAcesso(status, session.user.email);
   ctx.usuario = session.user; ctx.email = session.user.email;
   ctx.provedor = session.user.app_metadata?.provider || 'email';
-  ctx.nome = status.usuario.nome; ctx.perfis = status.usuario.perfis || [];
+  ctx.nome = status.usuario.nome; ctx.perfis = status.usuario.perfis || []; ctx.telas = status.usuario.telas ?? null;
   if (/access_token=|^#$/.test(location.hash)) history.replaceState(null, '', location.pathname);
   window.addEventListener('hashchange', navegar);
   if (location.hash.startsWith('#/tv')) return abrirTV();
