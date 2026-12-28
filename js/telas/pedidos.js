@@ -1,7 +1,7 @@
 // Lista geral de pedidos (antiga view GESTÃO)
 import { db, tem } from '../estado.js';
 import { h, chip, ler, num, data, cadastros, opcoes, toast, msgErro, confirmar } from '../util.js';
-import { abrirPedido, formPedido, podeEditar, chipPrazo, imprimirOPs } from '../pedido.js';
+import { abrirPedido, formPedido, podeEditar, chipPrazo, imprimirOPs, abrirArquivo } from '../pedido.js';
 
 const POR_PAGINA = 100;
 const f = { busca: '', setor: '', vendedor: '', prazo: '', encerrados: false, ent_de: '', ent_ate: '', limpeza: false, pagina: 0 };
@@ -65,7 +65,7 @@ export async function render(el) {
   };
   const encerradosIds = c.setores.filter(s => ['EXPEDIÇÃO', 'ENTREGUE'].includes(s.nome)).map(s => s.id);
 
-  const CAMPOS = 'id,numero,ordem,lote,artigo,qtd,vendedor,cliente,setor,setor_id,data_pedido,data_entrega,previsao_setor,prazo_status,faccao,inicio_setor,operador,limpeza_virada_em';
+  const CAMPOS = 'id,numero,ordem,lote,artigo,qtd,vendedor,cliente,setor,setor_id,data_pedido,data_entrega,previsao_setor,prazo_status,faccao,inicio_setor,operador,limpeza_virada_em,arquivo';
   function consulta(campos, opts) {
     let q = db.from('v_pedidos').select(campos, opts);
     if (f.busca) {
@@ -89,17 +89,18 @@ export async function render(el) {
     if (error) { res.innerHTML = `<div class="erro-box">${h(msgErro(error))}</div>`; return; }
     const paginas = Math.max(1, Math.ceil((count || 0) / POR_PAGINA));
     res.innerHTML = `<div class="muted peq" style="margin-bottom:6px">${num(count)} pedido(s)</div>
-      <div class="tabela-wrap"><table class="clicavel"><thead><tr><th style="width:34px"><input type="checkbox" id="sel-todos" title="Selecionar todos desta página"></th><th>OP</th><th>Ordem</th><th>Lote</th><th>Artigo</th><th>Qtd</th><th>Vendedor</th>
+      <div class="tabela-wrap"><table class="clicavel"><thead><tr><th style="width:34px"><input type="checkbox" id="sel-todos" title="Selecionar todos desta página"></th><th>OP</th><th style="width:44px" title="PDF do pedido">PDF</th><th>Ordem</th><th>Lote</th><th>Artigo</th><th>Qtd</th><th>Vendedor</th>
         <th>Setor</th><th>Prazo no setor</th><th>Entrega</th><th>Facção</th></tr></thead>
-      <tbody>${lista.map(p => `<tr data-id="${p.id}"><td class="sel"><input type="checkbox" data-sel="${p.id}" ${selecionados.has(p.id) ? 'checked' : ''}></td><td class="muted">${String(p.numero).padStart(5, '0')}</td><td class="forte">${h(p.ordem)}</td><td>${h(p.lote || '')}</td><td>${h(p.artigo || '')}</td>
+      <tbody>${lista.map(p => `<tr data-id="${p.id}"><td class="sel"><input type="checkbox" data-sel="${p.id}" ${selecionados.has(p.id) ? 'checked' : ''}></td><td class="muted">${String(p.numero).padStart(5, '0')}</td><td class="sel">${p.arquivo ? `<button class="btn peq" data-pdf="${p.id}" title="Abrir o PDF do pedido">📄</button>` : '<span class="muted">—</span>'}</td><td class="forte">${h(p.ordem)}</td><td>${h(p.lote || '')}</td><td>${h(p.artigo || '')}</td>
         <td>${num(p.qtd)}</td><td>${h(p.vendedor || '')}</td><td>${chip(p.setor, 'acento')}${p.inicio_setor ? ' ' + chip('em andamento', 'info') : ''}${p.limpeza_virada_em && p.setor === 'EXPEDIÇÃO' ? ' <span class="chip limpeza">🧹 limpeza</span>' : ''}</td>
-        <td>${chipPrazo(p)}</td><td>${data(p.data_entrega)}</td><td>${h(p.faccao || '')}</td></tr>`).join('') || '<tr><td colspan="11" class="vazio">Nada encontrado.</td></tr>'}</tbody></table></div>
+        <td>${chipPrazo(p)}</td><td>${data(p.data_entrega)}</td><td>${h(p.faccao || '')}</td></tr>`).join('') || '<tr><td colspan="12" class="vazio">Nada encontrado.</td></tr>'}</tbody></table></div>
       <div style="display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:8px">
         <button class="btn peq" id="ant" ${f.pagina === 0 ? 'disabled' : ''}>‹ Anterior</button>
         <span class="muted peq">Página ${f.pagina + 1} de ${paginas}</span>
         <button class="btn peq" id="prox" ${f.pagina + 1 >= paginas ? 'disabled' : ''}>Próxima ›</button></div>`;
     res.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = (e) => { if (!e.target.closest('td.sel')) abrirPedido(tr.dataset.id, carregar); });
     const marcar = (cb) => { const p = lista.find(x => x.id === cb.dataset.sel); cb.checked ? selecionados.set(p.id, p) : selecionados.delete(p.id); };
+    res.querySelectorAll('[data-pdf]').forEach(b => b.onclick = (e) => { e.stopPropagation(); abrirArquivo(lista.find(x => x.id === b.dataset.pdf)?.arquivo); });
     res.querySelectorAll('[data-sel]').forEach(cb => cb.onchange = () => { marcar(cb); atualizarOps(); });
     res.querySelector('#sel-todos').onchange = (e) => { res.querySelectorAll('[data-sel]').forEach(cb => { cb.checked = e.target.checked; marcar(cb); }); atualizarOps(); };
     res.querySelector('.muted.peq').insertAdjacentHTML('beforeend', (count > lista.length && count <= 5000 && selecionados.size < count ? ` · <a href="#" id="sel-filtro">selecionar todos os ${num(count)} do filtro</a>` : '')

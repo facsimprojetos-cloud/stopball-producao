@@ -70,9 +70,10 @@ export async function abrirArquivo(caminho) {
     // arquivo antigo do AppSheet: fica na pasta do app no Google Drive
     return window.open(PASTA_APPSHEET + encodeURIComponent(caminho.split('/').pop()), '_blank');
   }
+  const aba = window.open('', '_blank'); // abre já no clique, para o navegador não bloquear
   const { data: d, error } = await db.storage.from(BUCKET).createSignedUrl(caminho, 3600);
-  if (error) return toast(msgErro(error), 'erro');
-  window.open(d.signedUrl, '_blank');
+  if (error) { aba?.close(); return toast(msgErro(error), 'erro'); }
+  if (aba) aba.location.href = d.signedUrl; else window.open(d.signedUrl, '_blank');
 }
 async function enviarArquivo(file, pasta) {
   const nome = file.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '_');
