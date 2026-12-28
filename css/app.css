@@ -362,7 +362,7 @@ html[data-tema="escuro"] .marca-login img{content:url(../img/logo.png)}
 .opm-rod{margin-top:auto;display:flex;justify-content:space-between;gap:2mm;font-size:5.8pt;color:var(--op-cinza);border-top:1px solid var(--op-linha);padding-top:1.2mm}
 
 /* links e textos que herdavam cor fixa */
-a:not(.menu a):not(.btn){color:var(--link)}
+a:not(.menu a):not(.btn):not(.tv a){color:var(--link)}
 html[data-tema="escuro"] .abas button.ativo,html[data-tema="escuro"] .btn.pri,html[data-tema="escuro"] .vista-bts button.ativo{background:var(--pri-2);border-color:#3b4a6b}
 html[data-tema="escuro"] .btn.perigo{border-color:#7f1d1d}
 

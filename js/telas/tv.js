@@ -1,7 +1,6 @@
 // Painel de TV (substitui os BIs "STOPBALL PREVISÕES" e "Reposição"). Abas:
 //  Previsões 1 – pedidos em aberto por dia da semana da DATA DE ENTREGA
-//  Previsões 2 – por dia da DATA LIMITE DA LOGÍSTICA (entrega − 3 dias)
-//  Atrasados   – entrega vencida e ainda fora da expedição
+//  Logística   – por dia da DATA LIMITE DA LOGÍSTICA (entrega − 3 dias)
 //  Em processo – em qual setor estão os pedidos com entrega no período
 //  Design      – setores DESIGN-*, por dia da PREVISÃO DO SETOR
 //  Reposição   – perdas (kg e peças) por código do motivo
@@ -10,7 +9,7 @@ import { db } from '../estado.js';
 import { h, num } from '../util.js';
 
 const ABAS = [
-  ['prev1', 'PREVISÕES 1'], ['prev2', 'PREVISÕES 2'], ['atrasados', 'ATRASADOS'],
+  ['prev1', 'PREVISÕES 1'], ['prev2', 'LOGÍSTICA'],
   ['processo', 'EM PROCESSO'], ['design', 'DESIGN'], ['reposicao', 'REPOSIÇÃO'],
 ];
 const DIAS = ['SEGUNDA', 'TERÇA', 'QUARTA', 'QUINTA', 'SEXTA'];
