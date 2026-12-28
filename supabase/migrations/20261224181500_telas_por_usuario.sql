@@ -2,3 +2,5 @@
 -- stopball_14_telas_por_usuario: usuarios.telas text[] (NULL = todas do perfil); status_sistema devolve 'telas'
 -- stopball_15_virada_limpeza (24/12/2026): última importação da planilha; pedidos com entrega <= 18/12 em aberto
 --   foram para EXPEDIÇÃO com pedidos.limpeza_virada_em e apontamento no histórico; token de importação desativado.
+-- stopball_16_acoes_em_massa (28/12/2026): mover_em_massa(ids, 'EXPEDIÇÃO'|'ENTREGUE') [perfil pedidos];
+--   excluir_pedidos(ids) [admin] com cópia em stopball.pedidos_excluidos
