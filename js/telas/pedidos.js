@@ -10,7 +10,7 @@ const selecionados = new Map(); // id → pedido (mantém a seleção ao trocar 
 export async function render(el) {
   const c = await cadastros(db);
   el.innerHTML = `
-    <div class="cab"><div><h1>Pedidos</h1><p>Todos os pedidos. Por padrão, esconde os que estão em EXPEDIÇÃO e ENTREGUE.</p></div>
+    <div class="cab"><div><h1>Pedidos</h1><p>Por padrão mostra os pedidos em produção. Para ver os que já estão em <b>EXPEDIÇÃO</b> ou <b>ENTREGUE</b>, marque “Mostrar expedição e entregues”, escolha o setor ou busque pelo número/ordem (a busca procura em todos).</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ops" disabled>🖨 Imprimir OPs</button>
       ${tem('pedidos') ? `<button class="btn" id="m-exp" disabled title="Envia os pedidos marcados para a EXPEDIÇÃO">📦 Enviar p/ expedição</button>
       <button class="btn" id="m-ent" disabled title="Marca os pedidos selecionados como ENTREGUE">✅ Marcar entregue</button>` : ''}
@@ -24,7 +24,7 @@ export async function render(el) {
         ${['ATRASADO', 'VENCE HOJE', 'NO PRAZO'].map(x => `<option ${f.prazo === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
       <label class="campo">Entrega de<input type="date" name="ent_de" value="${h(f.ent_de)}"></label>
       <label class="campo">Entrega até<input type="date" name="ent_ate" value="${h(f.ent_ate)}"></label>
-      <label style="align-self:center"><input type="checkbox" name="encerrados" ${f.encerrados ? 'checked' : ''}> Incluir expedição/entregues</label>
+      <label style="align-self:center"><input type="checkbox" name="encerrados" ${f.encerrados ? 'checked' : ''}> Mostrar expedição e entregues</label>
       <label style="align-self:center" title="Pedidos que foram para a expedição na limpeza da virada (entrega até 18/12)"><input type="checkbox" name="limpeza" ${f.limpeza ? 'checked' : ''}> Só da limpeza da virada</label>
       <button class="btn" type="submit">Filtrar</button>
     </form>
@@ -56,6 +56,7 @@ export async function render(el) {
   btOps.onclick = () => imprimirOPs([...selecionados.values()]);
   atualizarOps();
   const form = el.querySelector('#ff');
+  ['encerrados', 'limpeza'].forEach(n => form[n].addEventListener('change', () => form.requestSubmit()));
   form.onsubmit = (e) => {
     e.preventDefault();
     Object.assign(f, { busca: form.busca.value.trim(), setor: form.setor.value, vendedor: form.vendedor.value,
@@ -73,7 +74,7 @@ export async function render(el) {
       q = q.or(`ordem.ilike.%${t}%,cliente.ilike.%${t}%,lote.ilike.%${t}%,artigo.ilike.%${t}%${n ? `,numero.eq.${n}` : ''}`);
     }
     if (f.setor) q = q.eq('setor_id', f.setor);
-    else if (!f.encerrados && !f.limpeza && encerradosIds.length) q = q.not('setor_id', 'in', `(${encerradosIds.join(',')})`);
+    else if (!f.encerrados && !f.limpeza && !f.busca && encerradosIds.length) q = q.not('setor_id', 'in', `(${encerradosIds.join(',')})`);
     if (f.vendedor) q = q.eq('vendedor_id', f.vendedor);
     if (f.prazo) q = q.eq('prazo_status', f.prazo);
     if (f.ent_de) q = q.gte('data_entrega', f.ent_de);
