@@ -6,3 +6,4 @@
 --   excluir_pedidos(ids) [admin] com cópia em stopball.pedidos_excluidos
 -- stopball_17_terceirizados_correcao_setor (29/12/2026): setor 23 DESIGN-AUTOMAÇÃO -> TERCEIRIZADOS;
 --   mover_sem_apontamento não exige mais o checklist do grid (trava da calandra mantida)
+-- stopball_18_resumo_historico (29/12/2026): resumo_historico(ini, fim, setor, operador) agregado no banco

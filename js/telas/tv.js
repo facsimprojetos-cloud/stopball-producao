@@ -1,6 +1,6 @@
 // Painel de TV (substitui os BIs "STOPBALL PREVISÕES" e "Reposição"). Abas:
 //  Previsões 1 – pedidos em aberto por dia da semana da DATA DE ENTREGA
-//  Logística   – por dia da DATA LIMITE DA LOGÍSTICA (entrega − 3 dias)
+//  Logística   – só pedidos no setor LOGÍSTICA, por dia da DATA LIMITE (entrega − 3 dias)
 //  Em processo – em qual setor estão os pedidos com entrega no período
 //  Design      – setores DESIGN-*, por dia da PREVISÃO DO SETOR
 //  Reposição   – perdas (kg e peças) por código do motivo
@@ -99,7 +99,7 @@ async function carregarReposicoes() {
 
 function filtrar(lista, aba) {
   const o = filtro.ordem.trim().toUpperCase();
-  return lista.filter(p => (aba !== 'design' || /^DESIGN/.test(p.setor))
+  return lista.filter(p => (aba !== 'design' || /^DESIGN/.test(p.setor)) && (aba !== 'prev2' || p.setor === 'LOGÍSTICA')
     && (!filtro.setor || p.setor === filtro.setor)
     && (!filtro.artigo || p.artigo === filtro.artigo)
     && (!filtro.operador || p.operador === filtro.operador || p.faccao === filtro.operador)
@@ -221,7 +221,7 @@ function montarLado(el) {
     lado.querySelector('#rp-desc').oninput = (e) => { periodoRep.desc = e.target.value; desenhar(el); };
     return;
   }
-  const base = aba === 'design' ? pedidos.filter(p => /^DESIGN/.test(p.setor)) : pedidos;
+  const base = aba === 'design' ? pedidos.filter(p => /^DESIGN/.test(p.setor)) : aba === 'prev2' ? pedidos.filter(p => p.setor === 'LOGÍSTICA') : pedidos;
   const semanaUI = ['prev1', 'prev2', 'design'].includes(aba);
   lado.innerHTML = `
     ${semanaUI ? `<div class="tv-filtro"><span>${aba === 'prev2' ? 'LIMITE DA LOGÍSTICA' : aba === 'design' ? 'PREVISÃO DO SETOR' : 'PERÍODO DE ENTREGA'}</span>

@@ -2,7 +2,7 @@
 import { db, ctx } from '../estado.js';
 import { AREAS } from '../config.js';
 import { h, chip, ler, num, data, toast } from '../util.js';
-import { abrirPedido, iniciar, finalizar, podeMover, chipPrazo, chipSituacao, resumoEspec, formPedido, podeEditar, abrirChecklist, seloChecklist, imprimirOPs, seloEscudo, ehEscudoEspecial, marcarEscudo, seloReposicao, voltouDaReposicao, seloLimpeza } from '../pedido.js';
+import { abrirPedido, iniciar, finalizar, podeMover, chipPrazo, chipSituacao, resumoEspec, formPedido, podeEditar, abrirChecklist, seloChecklist, imprimirOPs, seloEscudo, ehEscudoEspecial, marcarEscudo, seloReposicao, voltouDaReposicao, seloLimpeza, finalizarPara } from '../pedido.js';
 
 const LIMITE_COLUNA = 150; // cartões por coluna no Kanban (os mais urgentes primeiro)
 const pref = {
@@ -83,14 +83,15 @@ export async function render(el) {
           ${p.faccao ? `<div class="det">Facção: <b>${h(p.faccao)}</b>${p.dividido ? ' (DIV2)' : ''}</div>` : ''}
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${seloReposicao(p)} ${seloLimpeza(p)} ${chipSituacao(p)} ${chipPrazo(p)} ${seloEscudo(p)} ${seloChecklist(p)} ${p.reposicoes_pendentes ? chip(p.reposicoes_pendentes + ' reposição', 'alerta') : ''}</div>
           ${p.setor === 'DESIGN-GRID' || podeMover(p) ? `<div class="acoes-card">${p.setor === 'DESIGN-GRID' ? `<button class="btn peq ck-bt ${p.checklist_concluido_em ? 'ok' : ''}" data-ck="${p.id}">${p.checklist_concluido_em ? '☑' : '☐'} Checklist</button>` : ''}${!podeMover(p) ? '' : p.inicio_setor
-            ? `<button class="btn peq pri" data-fin="${p.id}">✔ Finalizar</button>`
+            ? `${p.setor === 'COSTURA' ? `<button class="btn peq pri" data-rev="${p.id}" title="Finaliza a costura e manda direto para a REVISÃO">✔ Finalizar costura → Revisão</button>` : ''}<button class="btn peq ${p.setor === 'COSTURA' ? '' : 'pri'}" data-fin="${p.id}">✔ Finalizar${p.setor === 'COSTURA' ? '…' : ''}</button>`
             : `<button class="btn peq pri" data-ini="${p.id}">▶ Iniciar</button>`}</div>` : ''}
         </div>`).join('')}</div>`).join('');
     box.querySelectorAll('[data-ck]').forEach(b => b.onclick = (e) => { e.stopPropagation(); abrirChecklist(achar(b.dataset.ck), () => desenhar()); });
     const achar = (id) => pedidos.find(p => p.id === id);
     box.querySelectorAll('.pedido-card').forEach(c => c.onclick = (e) => { if (!e.target.closest('button,input,label.sel')) abrirPedido(c.dataset.id, recarregar); });
     box.querySelectorAll('[data-ini]').forEach(b => b.onclick = () => iniciar(achar(b.dataset.ini), recarregar));
-    box.querySelectorAll('[data-fin]').forEach(b => b.onclick = () => finalizar(achar(b.dataset.fin), recarregar));
+    box.querySelectorAll('[data-fin]').forEach(b => b.onclick = (e) => { e.stopPropagation(); finalizar(achar(b.dataset.fin), recarregar); });
+    box.querySelectorAll('[data-rev]').forEach(b => b.onclick = (e) => { e.stopPropagation(); b.disabled = true; finalizarPara(achar(b.dataset.rev), 'REVISÃO', recarregar); });
     const lote = el.querySelector('#acoes-lote');
     const atualizarLote = () => {
       const sel = [...box.querySelectorAll('[data-sel]:checked')].map(i => achar(i.dataset.sel));
@@ -130,7 +131,8 @@ async function renderKanban(el, setores, recarregar) {
       <div class="rod">${p.inicio_setor ? chip('▶ ' + (p.operador || 'em andamento'), 'info') : ''} ${chipPrazo(p)}
         ${p.reposicoes_pendentes ? chip('♻ ' + p.reposicoes_pendentes, 'alerta') : ''}
         ${p.setor === 'DESIGN-GRID' ? `<button class="btn peq ck-bt ${p.checklist_concluido_em ? 'ok' : ''}" data-ck="${p.id}" title="Abrir checklist do grid">${p.checklist_concluido_em ? '☑' : '☐'} Checklist</button>` : ''}
-        ${mover ? (p.inicio_setor ? `<button class="btn peq pri" data-fin="${p.id}">✔</button>` : `<button class="btn peq" data-ini="${p.id}">▶ Iniciar</button>`) : ''}</div>
+        ${mover && p.inicio_setor && p.setor === 'COSTURA' ? `<button class="btn peq pri" data-rev="${p.id}" title="Finalizar costura e mandar para a REVISÃO">✔ → Revisão</button>` : ''}
+        ${mover ? (p.inicio_setor ? `<button class="btn peq ${p.setor === 'COSTURA' ? '' : 'pri'}" data-fin="${p.id}" title="Finalizar escolhendo o próximo setor">✔</button>` : `<button class="btn peq" data-ini="${p.id}">▶ Iniciar</button>`) : ''}</div>
     </div>`;
   }
 
@@ -147,7 +149,8 @@ async function renderKanban(el, setores, recarregar) {
 
     box.querySelectorAll('.kcard').forEach(c => c.onclick = (e) => { if (!e.target.closest('button')) abrirPedido(c.dataset.id, recarregar); });
     box.querySelectorAll('[data-ini]').forEach(b => b.onclick = () => iniciar(achar(b.dataset.ini), recarregar));
-    box.querySelectorAll('[data-fin]').forEach(b => b.onclick = () => finalizar(achar(b.dataset.fin), recarregar));
+    box.querySelectorAll('[data-fin]').forEach(b => b.onclick = (e) => { e.stopPropagation(); finalizar(achar(b.dataset.fin), recarregar); });
+    box.querySelectorAll('[data-rev]').forEach(b => b.onclick = (e) => { e.stopPropagation(); b.disabled = true; finalizarPara(achar(b.dataset.rev), 'REVISÃO', recarregar); });
     box.querySelectorAll('[data-ck]').forEach(b => b.onclick = (e) => { e.stopPropagation(); abrirChecklist(achar(b.dataset.ck), () => desenhar()); });
     box.querySelectorAll('[data-esc]').forEach(b => b.onclick = (e) => { e.stopPropagation(); marcarEscudo(achar(b.dataset.esc), true, () => desenhar()); });
     box.querySelector('.kcol.destaque')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });

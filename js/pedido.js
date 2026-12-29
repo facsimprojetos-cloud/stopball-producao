@@ -107,6 +107,16 @@ export async function iniciar(pedidos, depois) {
   });
 }
 
+// atalho: finaliza o setor atual e manda direto para um setor fixo (ex.: COSTURA → REVISÃO)
+export async function finalizarPara(p, nomeSetor, depois) {
+  const c = await cadastros(db);
+  const dest = (c.setores || []).find(x => x.nome === nomeSetor);
+  if (!dest) return toast(`Setor ${nomeSetor} não encontrado.`, 'erro');
+  const { error } = await db.rpc('finalizar_setor', { p_pedido: p.id, p_proximo_setor: dest.id });
+  if (error) return toast(msgErro(error), 'erro');
+  toast(`${p.ordem}: ${p.setor} finalizado → ${nomeSetor}.`, 'ok');
+  depois?.();
+}
 export async function finalizar(pedidos, depois, sugerido = null) {
   const lista = [].concat(pedidos);
   const semCk = lista.filter(p => ehGrid(p) && !checklistOk(p));
