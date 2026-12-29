@@ -4,3 +4,5 @@
 --   foram para EXPEDIÇÃO com pedidos.limpeza_virada_em e apontamento no histórico; token de importação desativado.
 -- stopball_16_acoes_em_massa (28/12/2026): mover_em_massa(ids, 'EXPEDIÇÃO'|'ENTREGUE') [perfil pedidos];
 --   excluir_pedidos(ids) [admin] com cópia em stopball.pedidos_excluidos
+-- stopball_17_terceirizados_correcao_setor (29/12/2026): setor 23 DESIGN-AUTOMAÇÃO -> TERCEIRIZADOS;
+--   mover_sem_apontamento não exige mais o checklist do grid (trava da calandra mantida)
