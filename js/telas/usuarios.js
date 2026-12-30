@@ -15,7 +15,7 @@ const PERFIS = [
 export const TELAS = [
   ['painel', '🏭 Painel por setor'], ['pedidos', '📋 Pedidos'], ['reposicoes', '♻️ Reposições'],
   ['historico', '⏱️ Histórico e tempos'], ['tv', '📺 Painel TV (previsões)'],
-  ['cadastros', '🗂️ Cadastros (só administrador)'], ['usuarios', '👥 Usuários (só administrador)'],
+  ['indicadores', '📊 Indicadores (só administrador)'], ['cadastros', '🗂️ Cadastros (só administrador)'], ['usuarios', '👥 Usuários (só administrador)'],
 ];
 const nomeTela = Object.fromEntries(TELAS.map(([k, r]) => [k, r.replace(/^\S+\s/, '').replace(/ \(.*\)$/, '')]));
 const interno = (email) => String(email || '').toLowerCase().endsWith('@' + DOMINIO_INTERNO);

@@ -112,6 +112,22 @@ export async function finalizarPara(p, nomeSetor, depois) {
   const c = await cadastros(db);
   const dest = (c.setores || []).find(x => x.nome === nomeSetor);
   if (!dest) return toast(`Setor ${nomeSetor} não encontrado.`, 'erro');
+  if (!p.inicio_setor) {
+    // ainda não iniciado: pergunta quem fez e registra início + fim de uma vez
+    return modal({
+      titulo: `Finalizar ${p.setor} → ${nomeSetor}`,
+      corpo: `<form id="fp" class="grade"><p class="muted" style="margin:0">${h(p.ordem)}${p.lote ? ' · lote ' + h(p.lote) : ''} · ${num(p.qtd)} peças</p>
+        <label class="campo">Quem fez?<select name="op" required>${opcoes(ativos(c.operadores), '', 'nome')}</select></label></form>`,
+      botoes: [{ texto: 'Cancelar' }, { texto: `Finalizar → ${nomeSetor}`, classe: 'pri', acao: async (m) => {
+        const f = m.querySelector('#fp'); if (!f.reportValidity()) return false;
+        const r1 = await db.rpc('iniciar_setor', { p_pedido: p.id, p_operador: Number(f.op.value) });
+        if (r1.error) { toast(msgErro(r1.error), 'erro'); return false; }
+        const r2 = await db.rpc('finalizar_setor', { p_pedido: p.id, p_proximo_setor: dest.id });
+        if (r2.error) { toast(msgErro(r2.error), 'erro'); depois?.(); return false; }
+        toast(`${p.ordem}: ${p.setor} finalizado → ${nomeSetor}.`, 'ok'); depois?.();
+      } }]
+    });
+  }
   const { error } = await db.rpc('finalizar_setor', { p_pedido: p.id, p_proximo_setor: dest.id });
   if (error) return toast(msgErro(error), 'erro');
   toast(`${p.ordem}: ${p.setor} finalizado → ${nomeSetor}.`, 'ok');

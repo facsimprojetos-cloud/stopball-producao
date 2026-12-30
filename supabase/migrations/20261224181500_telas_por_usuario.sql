@@ -7,3 +7,5 @@
 -- stopball_17_terceirizados_correcao_setor (29/12/2026): setor 23 DESIGN-AUTOMAÇÃO -> TERCEIRIZADOS;
 --   mover_sem_apontamento não exige mais o checklist do grid (trava da calandra mantida)
 -- stopball_18_resumo_historico (29/12/2026): resumo_historico(ini, fim, setor, operador) agregado no banco
+-- stopball_20_indicadores_mensais (30/12/2026): indicadores_mensais(ini, fim, base) pedidos/peças por mês, com e sem TR
+-- PENDENTE: stopball_19_reposicao_excluir (policy de delete em reposicoes p/ AGUARDANDO) aguardando aprovação

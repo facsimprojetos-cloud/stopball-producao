@@ -1,7 +1,7 @@
 import { EMPRESA, DOMINIO_INTERNO, LOGIN_GOOGLE } from './config.js';
 import { db, ctx, tem } from './estado.js';
 // Versão publicada: muda a cada atualização para o navegador não usar telas antigas do cache
-const VERSAO = '202612301120'; // atualizar a cada publicação
+const VERSAO = '202612301700'; // atualizar a cada publicação
 import { h, toast, modal } from './util.js';
 
 // ---------- Preferências da tela (guardadas neste navegador) ----------
@@ -26,6 +26,7 @@ const ROTAS = [
   { hash: '#/tv', nome: 'Painel TV (previsões)', ico: '📺', modulo: 'tv', novaAba: true, tela: 'tv' },
   { hash: '#/p/', nome: 'Abrir OP', ico: '🔎', modulo: 'abrir', menu: false, marca: '#/pedidos', tela: 'pedidos' },
   { grupo: 'Gestão' },
+  { hash: '#/indicadores', nome: 'Indicadores', ico: '📊', modulo: 'indicadores', perfil: 'admin', tela: 'indicadores' },
   { hash: '#/cadastros', nome: 'Cadastros', ico: '🗂️', modulo: 'cadastros', perfil: 'admin', tela: 'cadastros' },
   { hash: '#/usuarios', nome: 'Usuários', ico: '👥', modulo: 'usuarios', perfil: 'admin', tela: 'usuarios' },
 ];
