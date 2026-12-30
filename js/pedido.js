@@ -233,7 +233,7 @@ export async function abrirPedido(id, depois) {
       ${reps.length ? `<div class="tabela-wrap"><table><thead><tr><th>Descrição</th><th>Perda (kg)</th><th>Cód.</th><th>Status</th><th></th></tr></thead><tbody>
         ${reps.map(r => `<tr><td style="white-space:pre-wrap;max-width:420px">${h(r.descricao || '')}</td><td>${r.perda_kg != null ? num(r.perda_kg, 3) : ''}</td><td>${h(r.codigo || '')}</td>
           <td>${r.status === 'REALIZADO' ? chip('Realizado', 'ok') : chip('Aguardando', 'alerta')}</td>
-          <td>${r.status !== 'REALIZADO' ? `<button class="btn peq" data-real="${r.id}">Realizado</button>` : ''}</td></tr>`).join('')}
+          <td style="white-space:nowrap">${r.status !== 'REALIZADO' ? `<button class="btn peq" data-real="${r.id}">Realizado</button> ` : ''}<button class="btn peq" data-edrep="${r.id}" title="Editar reposição">✏️</button> <button class="btn peq perigo" data-exrep="${r.id}" title="Excluir reposição">🗑</button></td></tr>`).join('')}
       </tbody></table></div>` : '<div class="muted peq">Nenhuma.</div>'}
       <button class="btn peq" data-a="repos" style="margin-top:6px">+ Reposição</button>
       <h3 style="margin-top:16px">Histórico de setores (${aps.length})</h3>
@@ -258,6 +258,15 @@ export async function abrirPedido(id, depois) {
     if (error) return toast(msgErro(error), 'erro');
     toast('Descrição secundária salva para todos os lotes deste pedido.', 'ok'); depois && depois();
   };
+  m.el.querySelectorAll('[data-edrep]').forEach(b => b.onclick = () => novaReposicao(p, atualizar, reps.find(r => r.id === b.dataset.edrep)));
+  m.el.querySelectorAll('[data-exrep]').forEach(b => b.onclick = async () => {
+    const r = reps.find(x => x.id === b.dataset.exrep);
+    if (!await confirmar('Excluir reposição', `Excluir esta reposição?<br><br><i>${h(String(r?.descricao || '').slice(0, 200))}</i>`, 'Excluir', 'perigo')) return;
+    const { data: apagadas, error } = await db.from('reposicoes').delete().eq('id', b.dataset.exrep).select('id');
+    if (error) return toast(msgErro(error), 'erro');
+    if (!apagadas?.length) return toast(r?.status === 'REALIZADO' ? 'Reposição já realizada: só o administrador pode excluir.' : 'Você não tem permissão para excluir esta reposição.', 'erro');
+    toast('Reposição excluída.', 'ok'); atualizar();
+  });
   m.el.querySelectorAll('[data-real]').forEach(b => b.onclick = async () => {
     const { error } = await db.rpc('realizar_reposicao', { p_id: b.dataset.real });
     if (error) return toast(msgErro(error), 'erro');
@@ -304,19 +313,24 @@ function maisAcoes(p, m, atualizar) {
   });
 }
 
-function novaReposicao(p, depois) {
+function novaReposicao(p, depois, r = null) {
   modal({
-    titulo: `Nova reposição · ${p.ordem}`,
+    titulo: `${r ? 'Editar' : 'Nova'} reposição · ${p.ordem}`,
     corpo: `<form id="fr" class="grade">
-      <label class="campo">Descrição (peças a refazer)<textarea name="d" required rows="6"></textarea></label>
-      <div class="grade g2"><label class="campo">Perda (kg)<input name="k" type="number" step="0.001" min="0"></label>
-      <label class="campo">Código<input name="c"></label></div></form>`,
+      <label class="campo">Descrição (peças a refazer)<textarea name="d" required rows="6">${h(r?.descricao || '')}</textarea></label>
+      <div class="grade g2"><label class="campo">Perda (kg)<input name="k" type="number" step="0.001" min="0" value="${r?.perda_kg ?? ''}"></label>
+      <label class="campo">Código<input name="c" value="${h(r?.codigo ?? '')}"></label></div>
+      ${r ? `<label class="campo">Status<select name="st"><option value="AGUARDANDO" ${r.status !== 'REALIZADO' ? 'selected' : ''}>Aguardando</option><option value="REALIZADO" ${r.status === 'REALIZADO' ? 'selected' : ''}>Realizado</option></select></label>` : ''}</form>`,
     botoes: [{ texto: 'Cancelar' }, { texto: 'Salvar', classe: 'pri', acao: async (m) => {
       const f = m.querySelector('#fr'); if (!f.reportValidity()) return false;
-      const { error } = await db.from('reposicoes').insert({ pedido_id: p.id, descricao: f.d.value.trim(),
-        perda_kg: f.k.value ? Number(f.k.value) : null, codigo: f.c.value.trim() || null });
+      const dados = { descricao: f.d.value.trim(), perda_kg: f.k.value ? Number(f.k.value) : null, codigo: f.c.value.trim() || null };
+      if (r) {
+        dados.status = f.st.value;
+        if (dados.status !== r.status) dados.realizado_em = dados.status === 'REALIZADO' ? new Date().toISOString() : null;
+      }
+      const { error } = r ? await db.from('reposicoes').update(dados).eq('id', r.id) : await db.from('reposicoes').insert({ pedido_id: p.id, ...dados });
       if (error) { toast(msgErro(error), 'erro'); return false; }
-      toast('Reposição registrada.', 'ok'); depois && depois();
+      toast(r ? 'Reposição atualizada.' : 'Reposição registrada.', 'ok'); depois && depois();
     } }]
   });
 }
